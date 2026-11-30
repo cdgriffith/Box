@@ -1,5 +1,10 @@
 Changelog
 
+Unreleased
+----------
+
+* Reinitializing BoxList replaces its contents and safely handles self input (#375).
+
 Version 8.0.1
 -------------
 

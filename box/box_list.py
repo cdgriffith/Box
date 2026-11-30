@@ -54,12 +54,19 @@ class BoxList(list):
         return obj
 
     def __init__(self, iterable: Iterable | None = None, box_class: type[box.Box] = box.Box, **box_options):
+        values = iterable
+        if self:
+            values = list(iterable) if iterable is not None else []
+        super().clear()
+        if iterable is not self:
+            self.__dict__.pop("_box_comments", None)
+            self.__dict__.pop("_box_comments_document", None)
         self.box_options = box_options
         self.box_options["box_class"] = box_class
         self.box_org_ref = iterable
         # 2026-10-10: Iteration does not require a truth value.
         if iterable is not None:
-            for x in iterable:
+            for x in values:
                 list.append(self, self._convert(x))
             if isinstance(iterable, BoxList) and iterable is not self:
                 iterable._comment_copy_to(self)
