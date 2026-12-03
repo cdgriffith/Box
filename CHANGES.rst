@@ -1,5 +1,10 @@
 Changelog
 
+Version 8.0.2
+-------------
+
+* Fixing #368 adding to a frozen Box leaving the new nested Boxes and BoxLists mutable, so the result could not be hashed, also for a plain dict + frozen Box (thanks to Vansh Jenikumar Barfiwala)
+
 Version 8.0.1
 -------------
 
@@ -22,8 +27,6 @@ These change how Box.update (and the ``|`` and ``|=`` operators, which use it) s
   * Box subclasses that override __setitem__ now have it called for every updated key
 
 Changes
-
-* Keep nested containers frozen when adding to a frozen Box, including reflected addition with a plain dict.
 
 * Fixing #358 BoxList + and * returning a plain list instead of a BoxList (thanks to rahul05ranjan)
 * Fixing #354 BoxList insert, pop, deletion and ``*=`` with an object with __index__ raising TypeError after changing the list when the list has item comments (thanks to parijat1222q and Anish Pentyala)
