@@ -4,6 +4,7 @@ Version 8.0.2
 -------------
 
 * Fixing #368 adding to a frozen Box leaving the new nested Boxes and BoxLists mutable, so the result could not be hashed, also for a plain dict + frozen Box (thanks to Vansh Jenikumar Barfiwala)
+* Fixing BoxList.copy() returning a plain list instead of a BoxList, losing its box_options (box_dots, frozen_box) and item comments, so a frozen BoxList's copy could be changed (thanks to Waseem Mushtaq)
 
 Version 8.0.1
 -------------
