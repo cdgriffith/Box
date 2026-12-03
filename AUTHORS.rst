@@ -61,6 +61,7 @@ Code contributions:
 - gyanu2507 (gyanu2507)
 - Rahul (rahul05ranjan)
 - Anish Pentyala (anishpentyala)
+- Vansh Jenikumar Barfiwala (vanshbarfiwala-lgtm)
 
 Suggestions and bug reporting:
 

@@ -1,5 +1,10 @@
 Changelog
 
+Version 8.0.2
+-------------
+
+* Fixing #368 adding to a frozen Box leaving the new nested Boxes and BoxLists mutable, so the result could not be hashed, also for a plain dict + frozen Box (thanks to Vansh Jenikumar Barfiwala)
+
 Version 8.0.1
 -------------
 
