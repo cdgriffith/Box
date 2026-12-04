@@ -69,6 +69,7 @@ Code contributions:
 - imsurya26
 - Greg Stein (gstein)
 - GreedyC
+- Amal Saidov (amalsaidov)
 
 Suggestions and bug reporting:
 
