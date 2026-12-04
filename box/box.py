@@ -1146,7 +1146,7 @@ class Box(dict):
         if len(args) > 1:
             raise BoxTypeError(f"update expected at most 1 argument, got {len(args)}")
         single_arg = next(iter(args), None)
-        if single_arg:
+        if single_arg is not None:
             if hasattr(single_arg, "keys"):
                 # As dict.update does: by keys(), not by iterating the object, which need not yield its keys
                 # (a sqlite3.Row yields its values)
@@ -1250,7 +1250,7 @@ class Box(dict):
             if (len(args) + int(bool(kwargs))) > 1:
                 raise BoxTypeError(f"merge_update expected at most 1 argument, got {len(args) + int(bool(kwargs))}")
             single_arg = next(iter(args), None)
-            if single_arg:
+            if single_arg is not None:
                 if hasattr(single_arg, "keys"):
                     for k in single_arg.keys():  # by keys(), as dict.update does; see update()
                         convert_and_set(k, single_arg[k])
