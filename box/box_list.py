@@ -403,10 +403,13 @@ class BoxList(list):
     def __str__(self):
         return str(self.to_list())
 
-    def __copy__(self):
+    def copy(self):
         out = self.__class__((x for x in self), **self.box_options)
         self._comment_copy_to(out)
         return out
+
+    def __copy__(self):
+        return self.copy()
 
     def __deepcopy__(self, memo=None):
         out = self.__class__(**{**self.box_options, "frozen_box": False})
@@ -817,5 +820,12 @@ class BoxList(list):
         filename: str | PathLike | None = None,
         encoding: str = "utf-8",
         errors: str = "strict",
+        **kwargs,
     ):
-        return cls(_from_csv(csv_string=csv_string, filename=filename, encoding=encoding, errors=errors))
+        box_args = {}
+        for arg in list(kwargs.keys()):
+            if arg in BOX_PARAMETERS:
+                box_args[arg] = kwargs.pop(arg)
+
+        data = _from_csv(csv_string=csv_string, filename=filename, encoding=encoding, errors=errors, **kwargs)
+        return cls(data, **box_args)
