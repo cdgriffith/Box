@@ -850,3 +850,23 @@ class TestBoxListOperators:
         assert isinstance(result, BoxList)
         with pytest.raises(BoxError):
             result.append({"c": 3})
+
+
+def test_reinitialize_replaces_contents():
+    value = BoxList([{"old": 1}])
+    value.__init__([{"new": 2}])
+    assert value.to_list() == [{"new": 2}]
+    assert isinstance(value[0], Box)
+
+
+def test_reinitialize_without_values_clears_contents():
+    value = BoxList([1, 2])
+    value.__init__()
+    assert value == []
+
+
+def test_reinitialize_from_self():
+    value = BoxList([{"a": 1}])
+    value.__init__(value)
+    assert value.to_list() == [{"a": 1}]
+    assert isinstance(value[0], Box)
