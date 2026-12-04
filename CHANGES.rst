@@ -1,5 +1,14 @@
 Changelog
 
+Version 8.0.2
+-------------
+
+* Fixing #368 adding to a frozen Box leaving the new nested Boxes and BoxLists mutable, so the result could not be hashed, also for a plain dict + frozen Box (thanks to Vansh Jenikumar Barfiwala)
+* Fixing BoxList.copy() returning a plain list instead of a BoxList, losing its box_options (box_dots, frozen_box) and item comments, so a frozen BoxList's copy could be changed (thanks to Waseem Mushtaq)
+* Fixing slicing a frozen Box, e.g. box[:2], raising BoxError instead of returning a frozen Box (thanks to anticipate218)
+* Fixing box_from_string(string_type="yaml") raising TypeError instead of BoxError when no YAML library is installed and Box is not compiled with Cython (thanks to SU, Yanyu)
+* Fixing BoxList.from_csv and box_from_file for a csv file raising TypeError on Box options such as frozen_box and on csv reader options such as delimiter (thanks to youdie006)
+
 Version 8.0.1
 -------------
 
