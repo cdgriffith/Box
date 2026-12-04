@@ -66,6 +66,7 @@ Code contributions:
 - anticipate218
 - SU, Yanyu (TohruSu)
 - youdie006
+- imsurya26
 
 Suggestions and bug reporting:
 
@@ -133,4 +134,3 @@ Suggestions and bug reporting:
 
 - Mrunmayee Daware (Mrun25)
 - Peter Olkhovets (peterolkhov)
-- imsurya26
