@@ -115,13 +115,19 @@ class ConfigBox(Box):
         """
         Remove a stored key that differs from `key` only by case, so `key` replaces it.
         With keep_value its value is stored again under the new spelling.
+
+        When the old key is only removed (keep_value is False), return a callable that
+        puts it back. Callers use it to undo the removal if the replacing write is later
+        rejected, so a rejected value leaves the existing key intact (#377). Returns None
+        when there was nothing to take over or its value was kept.
         """
         existing = self._ci_key(key)
         if existing is None or existing == key:
-            return
+            return None
         self._ci_check_frozen()
         comments = self._box_config.get("__comments")
-        if comments and existing in comments:
+        moved_comment = bool(comments) and existing in comments
+        if moved_comment:
             comments[key] = comments.pop(existing)  # the comment stays with the key under its new spelling
         value = dict.__getitem__(self, existing)
         len_before = dict.__len__(self)
@@ -138,6 +144,18 @@ class ConfigBox(Box):
                 self._box_config["__safe_keys"][self._safe_attr(key)] = key
             dict.__setitem__(self, key, value)
             self._ci_after_write(key, len_before, False)
+            return None
+
+        def undo():
+            if moved_comment:
+                comments[existing] = comments.pop(key)
+            restore_len = dict.__len__(self)
+            if self._box_config["conversion_box"]:
+                self._box_config["__safe_keys"][self._safe_attr(existing)] = existing
+            dict.__setitem__(self, existing, value)
+            self._ci_after_write(existing, restore_len, False)
+
+        return undo
 
     def _comment_resolve(self, key):
         found = self._ci_key(key)
@@ -153,6 +171,7 @@ class ConfigBox(Box):
         return resolved != item and super().__contains__(resolved)
 
     def __setitem__(self, key, value):
+        undo = None
         if key != "_box_config":
             self._ci_check_frozen()
             if isinstance(key, str) and not dict.__contains__(self, key):
@@ -161,10 +180,15 @@ class ConfigBox(Box):
                     # Dotted path whose first segment matched, the nested box handles the rest
                     key = resolved
                 else:
-                    self._ci_take_over(key)
+                    undo = self._ci_take_over(key)
         len_before = dict.__len__(self)
         was_present = dict.__contains__(self, key)
-        super().__setitem__(key, value)
+        try:
+            super().__setitem__(key, value)
+        except Exception:
+            if undo is not None:
+                undo()  # a rejected value must not drop the key it was replacing (#377)
+            raise
         self._ci_after_write(key, len_before, was_present)
 
     def __delitem__(self, key):
@@ -183,16 +207,23 @@ class ConfigBox(Box):
         single_arg = next(iter(args), None)
         if single_arg:
             if hasattr(single_arg, "keys"):
-                pairs.extend((k, single_arg[k]) for k in single_arg)
+                # By keys(), as dict.update does: iterating the object need not yield its keys (a sqlite3.Row
+                # yields its values)
+                pairs.extend((k, single_arg[k]) for k in single_arg.keys())
             else:
                 pairs.extend(single_arg)
         pairs.extend(kwargs.items())
         # One pair at a time so a later spelling of the same key replaces an earlier one
         for k, v in pairs:
-            self._ci_take_over(k)
+            undo = self._ci_take_over(k)
             len_before = dict.__len__(self)
             was_present = dict.__contains__(self, k)
-            super().update(((k, v),))
+            try:
+                super().update(((k, v),))
+            except Exception:
+                if undo is not None:
+                    undo()  # a rejected value must not drop the key it was replacing (#377)
+                raise
             self._ci_after_write(k, len_before, was_present)
 
     def merge_update(self, *args, **kwargs):

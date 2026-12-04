@@ -197,6 +197,33 @@ class TestBoxList:
             clone.append(1)
         assert hash(clone) == hash(frozen)
 
+    def test_copy_returns_a_box_list(self):
+        import copy
+
+        # .copy() must return a BoxList like copy.copy does, not a plain list
+        bl = BoxList([{"a": 1}, 2], box_dots=True)
+        copied = bl.copy()
+        assert type(copied) is BoxList
+        assert copied == bl and copied is not bl
+        assert copied.box_options.get("box_dots") is True
+        assert copied["[0].a"] == 1
+        assert type(copy.copy(bl)) is BoxList
+
+    def test_copy_keeps_item_comments(self):
+        bl = BoxList([1, 2])
+        bl.set_comment(0, "first")
+        copied = bl.copy()
+        assert copied.get_comment(0) == {"eol": "first"}
+
+    def test_copy_of_frozen_box_list_stays_frozen(self):
+        frozen = BoxList([1, 2], frozen_box=True)
+        copied = frozen.copy()
+        assert type(copied) is BoxList
+        assert copied.box_options.get("frozen_box") is True
+        with pytest.raises(BoxError):
+            copied.append(3)
+        assert hash(copied) == hash(frozen)
+
     @pytest.mark.parametrize("index", [0, -1, "[0]", "[1]"])
     @pytest.mark.parametrize("container", ["mapping", "sequence"])
     def test_assigned_containers_are_converted(self, index, container):
@@ -388,6 +415,18 @@ class TestBoxList:
             "Number,Name,Country\r\n1,Chris,US\r\n2,Sam,US\r\n3,Jess,US\r\n4,Frank,UK\r\n5,Demo,CA\r\n"
         )
         assert b2[2].Name == "Jess"
+
+    def test_from_csv_kwargs(self):
+        text = "Number;Name\r\n1;Chris\r\n2;Sam\r\n"
+        file = Path(tmp_dir, "semicolon.csv")
+        file.write_text(text)
+        for bl in (
+            BoxList.from_csv(text, delimiter=";", frozen_box=True),
+            BoxList.from_csv(filename=file, delimiter=";", frozen_box=True),
+        ):
+            assert bl[1] == {"Number": "2", "Name": "Sam"}
+            with pytest.raises(BoxError):
+                bl[1].Name = "Pat"
 
     def test_bad_csv(self):
         data = BoxList([{"test": 1}, {"bad": 2, "data": 3}])
@@ -811,3 +850,23 @@ class TestBoxListOperators:
         assert isinstance(result, BoxList)
         with pytest.raises(BoxError):
             result.append({"c": 3})
+
+
+def test_reinitialize_replaces_contents():
+    value = BoxList([{"old": 1}])
+    value.__init__([{"new": 2}])
+    assert value.to_list() == [{"new": 2}]
+    assert isinstance(value[0], Box)
+
+
+def test_reinitialize_without_values_clears_contents():
+    value = BoxList([1, 2])
+    value.__init__()
+    assert value == []
+
+
+def test_reinitialize_from_self():
+    value = BoxList([{"a": 1}])
+    value.__init__(value)
+    assert value.to_list() == [{"a": 1}]
+    assert isinstance(value[0], Box)

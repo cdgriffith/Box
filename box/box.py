@@ -383,17 +383,22 @@ class Box(dict):
         ):
             raise BoxError("camel_killer_box_keep_keys needs conversion_box, it provides the snake_case aliases")
         if len(args) == 1:
-            if isinstance(args[0], str):
+            source = args[0]
+            if isinstance(source, str):
                 raise BoxValueError("Cannot extrapolate Box from string")
-            if isinstance(args[0], Mapping):
-                for k, v in args[0].items():
+            if not isinstance(source, Mapping) and hasattr(source, "keys"):
+                # Anything with keys() and item access is a mapping to dict() and to Box.update(), a sqlite3.Row
+                # for one. Read it as one here too, not as an iterable of pairs, which a Row's values are not.
+                source = {k: source[k] for k in source.keys()}
+            if isinstance(source, Mapping):
+                for k, v in source.items():
                     if v is args[0]:
                         v = self
                     if v is None and self._box_config["default_box"] and self._box_config["default_box_none_transform"]:
                         continue
                     self.__setitem__(k, v)
-            elif isinstance(args[0], Iterable):
-                for k, v in args[0]:
+            elif isinstance(source, Iterable):
+                for k, v in source:
                     self.__setitem__(k, v)
             else:
                 raise BoxValueError("First argument must be mapping or iterable")
@@ -420,15 +425,19 @@ class Box(dict):
         if not isinstance(other, dict):
             raise BoxTypeError("Box can only merge two boxes or a box and a dictionary.")
 
-        new_box = other.copy() if isinstance(other, Box) else self.__new_from_plain(other)
+        new_box = (
+            other.copy()
+            if isinstance(other, Box)
+            else self.__new_from_plain(other, frozen=self._box_config["frozen_box"])
+        )
         new_box.merge_update(self, _force_unfrozen=True)  # type: ignore[attr-defined]
         new_box._box_config["frozen_box"] = self._box_config["frozen_box"]  # type: ignore[attr-defined]
         return new_box
 
-    def __new_from_plain(self, other):
-        """A Box of this box's class and options (unfrozen, top level) holding a plain dict's data"""
+    def __new_from_plain(self, other, *, frozen=False):
+        """A top-level Box of this box's class and options holding a plain dict's data."""
         config = self.__box_config()
-        config["frozen_box"] = False
+        config["frozen_box"] = frozen
         config.pop("box_namespace")
         return self._box_config["box_class"](other, **config)
 
@@ -656,7 +665,8 @@ class Box(dict):
         elif isinstance(default_value, dict):
             value = self._box_config["box_class"](**self.__box_config(extra_namespace=item), **default_value)
         elif isinstance(default_value, list) or default_value is list:
-            value = box.BoxList(**self.__box_config(extra_namespace=item))
+            items = default_value if isinstance(default_value, list) else None
+            value = box.BoxList(items, **self.__box_config(extra_namespace=item))
         elif isinstance(default_value, Callable):
             # Parameters named key / box_instance receive the missing key and this box. Any other
             # parameter must be optional, so plain factories such as int, set or a lambda work too.
@@ -787,10 +797,8 @@ class Box(dict):
                 raise BoxKeyError("_box_config should only exist as an attribute and is never defaulted") from cause
             if isinstance(item, slice):
                 # In Python 3.12 this changes to a KeyError instead of TypeError
-                new_box = self._box_config["box_class"](**self.__box_config())
-                for x in list(super().keys())[item.start : item.stop : item.step]:
-                    new_box[x] = self[x]
-                return new_box
+                keys = list(super().keys())[item]
+                return self._box_config["box_class"](((key, self[key]) for key in keys), **self.__box_config())
             if self.__process_dotted_key(item):
                 first_item, children = _parse_box_dots(self, item)
                 first_item = self.__dots_int_key(first_item)
@@ -813,10 +821,8 @@ class Box(dict):
             raise BoxKeyError(str(err)) from _exception_cause(err)
         except TypeError as err:
             if isinstance(item, slice):  # pragma: no cover (Python 3.11, slices became hashable in 3.12)
-                new_box = self._box_config["box_class"](**self.__box_config())
-                for x in list(super().keys())[item.start : item.stop : item.step]:
-                    new_box[x] = self[x]
-                return new_box
+                keys = list(super().keys())[item]
+                return self._box_config["box_class"](((key, self[key]) for key in keys), **self.__box_config())
             raise BoxTypeError(str(err)) from _exception_cause(err)
 
     def __getattr__(self, item):
@@ -947,7 +953,12 @@ class Box(dict):
         return state
 
     def __setitem__(self, key, value):
-        if key != "_box_config" and self._box_config["frozen_box"] and self._box_config["__created"]:
+        if (
+            key != "_box_config"
+            and self._box_config["frozen_box"]
+            and self._box_config["__created"]
+            and not self._box_config.get("__force_unfrozen")
+        ):
             raise BoxError("Box is frozen")
         if self.__process_dotted_key(key):
             first_item, children = _parse_box_dots(self, key)
@@ -1137,7 +1148,9 @@ class Box(dict):
         single_arg = next(iter(args), None)
         if single_arg:
             if hasattr(single_arg, "keys"):
-                for k in single_arg:
+                # As dict.update does: by keys(), not by iterating the object, which need not yield its keys
+                # (a sqlite3.Row yields its values)
+                for k in single_arg.keys():
                     self._update_store(k, single_arg[k])
             else:
                 for k, v in single_arg:
@@ -1185,9 +1198,10 @@ class Box(dict):
             raise BoxValueError(f'box_merge_lists must be None, "extend", "unique" or "merge", got {merge_type!r}')
         force_unfrozen = kwargs.pop("_force_unfrozen", False)
 
-        was_frozen = self._box_config["frozen_box"]
+        was_force_unfrozen = self._box_config.get("__force_unfrozen", False)
         if force_unfrozen:
-            self._box_config["frozen_box"] = False
+            # Permit merge writes without passing mutable options to newly created children.
+            self._box_config["__force_unfrozen"] = True
 
         try:
 
@@ -1238,7 +1252,7 @@ class Box(dict):
             single_arg = next(iter(args), None)
             if single_arg:
                 if hasattr(single_arg, "keys"):
-                    for k in single_arg:
+                    for k in single_arg.keys():  # by keys(), as dict.update does; see update()
                         convert_and_set(k, single_arg[k])
                 else:
                     for k, v in single_arg:
@@ -1249,7 +1263,10 @@ class Box(dict):
 
         finally:
             if force_unfrozen:
-                self._box_config["frozen_box"] = was_frozen
+                if was_force_unfrozen:
+                    self._box_config["__force_unfrozen"] = was_force_unfrozen
+                else:
+                    self._box_config.pop("__force_unfrozen", None)
 
     def setdefault(self, item, default=None):
         if item in self:
