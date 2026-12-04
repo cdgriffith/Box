@@ -64,6 +64,7 @@ Code contributions:
 - Vansh Jenikumar Barfiwala (vanshbarfiwala-lgtm)
 - Waseem Mushtaq (waseem1302-x)
 - anticipate218
+- SU, Yanyu (TohruSu)
 
 Suggestions and bug reporting:
 
