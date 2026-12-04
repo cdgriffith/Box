@@ -70,6 +70,9 @@ Code contributions:
 - Greg Stein (gstein)
 - GreedyC
 - Amal Saidov (amalsaidov)
+- Nash Aschenbath (Aschenbath)
+- Enes Kartal (EnesKartal)
+- Yash Dhankhar (OnlineBunker)
 
 Suggestions and bug reporting:
 
