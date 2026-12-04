@@ -421,7 +421,7 @@ def _from_csv(
     **kwargs,
 ):
     if csv_string:
-        with StringIO(csv_string) as cs:
+        with StringIO(csv_string, newline="") as cs:
             reader = csv.DictReader(cs, **kwargs)
             return [row for row in reader]
     _exists(filename)  # type: ignore
