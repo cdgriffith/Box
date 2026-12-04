@@ -67,6 +67,7 @@ Code contributions:
 - SU, Yanyu (TohruSu)
 - youdie006
 - imsurya26
+- Greg Stein (gstein)
 
 Suggestions and bug reporting:
 

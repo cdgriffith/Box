@@ -9,6 +9,7 @@ Version 8.0.2
 * Fixing box_from_string(string_type="yaml") raising TypeError instead of BoxError when no YAML library is installed and Box is not compiled with Cython (thanks to SU, Yanyu)
 * Fixing BoxList.from_csv and box_from_file for a csv file raising TypeError on Box options such as frozen_box and on csv reader options such as delimiter (thanks to youdie006)
 * Fixing default_box_attr with a non-empty list returning an empty BoxList, it now returns a copy of the list (thanks to imsurya26)
+* Fixing #373 Box(obj), update(obj) and merge_update(obj) misreading an object that has keys() and item access but is not a Mapping, such as a sqlite3.Row: the constructor read it as an iterable of pairs (wrong data, or TypeError), and update() and merge_update() iterated it for its keys where dict.update calls keys(). All three now read it as dict() does (thanks to Greg Stein)
 
 Version 8.0.1
 -------------
