@@ -12,6 +12,15 @@ from box import Box, BoxError, ConfigBox
 
 
 class TestConfigBoxCaseInsensitive:
+    @pytest.mark.parametrize("outer", [list, iter])
+    def test_merge_update_one_shot_pairs(self, outer):
+        cb = ConfigBox({"Host": {"port": 80}})
+        pairs = outer([iter(("host", {"name": "localhost"})), iter(("timeout", 30))])
+        cb.merge_update(pairs)
+        assert cb.to_dict() == {"host": {"port": 80, "name": "localhost"}, "timeout": 30}
+        assert list(cb) == ["host", "timeout"]
+        assert cb.HOST.port == 80
+
     def test_lookup_any_case(self):
         cb = ConfigBox({"HOST": "localhost", "ServerPort": 8080})
         assert cb["host"] == cb["Host"] == cb.host == cb.HOST == "localhost"
@@ -130,6 +139,50 @@ class TestConfigBoxCaseInsensitive:
         cb["my key"] = 2
         assert cb.my_key == 2
         assert cb.to_dict() == {"my key": 2}
+
+    @pytest.mark.parametrize("mode", ["setitem", "update"])
+    def test_rejected_recast_keeps_existing_value(self, mode):
+        # A failing box_recast must not drop the differently-cased key it would replace (#377)
+        cb = ConfigBox({"Port": 80}, box_recast={"port": int})
+        with pytest.raises(BoxError):
+            if mode == "setitem":
+                cb["port"] = "invalid"
+            else:
+                cb.update({"port": "invalid"})
+        assert cb.to_dict() == {"Port": 80}
+        # A later valid replacement still wins and adopts the new spelling
+        if mode == "setitem":
+            cb["port"] = "443"
+        else:
+            cb.update({"port": "443"})
+        assert cb.to_dict() == {"port": 443}
+
+    @pytest.mark.parametrize("mode", ["setitem", "update"])
+    def test_rejected_recast_keeps_existing_comment(self, mode):
+        # The comment moved to the new spelling goes back with the restored key (#377)
+        cb = ConfigBox({"Port": 80}, box_recast={"port": int})
+        cb.set_comment("Port", "listen port")
+        with pytest.raises(BoxError):
+            if mode == "setitem":
+                cb["port"] = "invalid"
+            else:
+                cb.update({"port": "invalid"})
+        assert cb.to_dict() == {"Port": 80}
+        assert cb.get_comment("Port") == {"eol": "listen port"}
+
+    def test_rejected_recast_keeps_existing_value_without_conversion_box(self):
+        cb = ConfigBox({"Port": 80}, box_recast={"port": int}, conversion_box=False)
+        with pytest.raises(BoxError):
+            cb["port"] = "invalid"
+        assert cb.to_dict() == {"Port": 80}
+        assert cb.Port == 80
+
+    def test_rejected_update_of_new_key_leaves_box_unchanged(self):
+        # Nothing was taken over, so there is nothing to put back
+        cb = ConfigBox({"host": "h"}, box_recast={"port": int})
+        with pytest.raises(BoxError):
+            cb.update({"port": "invalid"})
+        assert cb.to_dict() == {"host": "h"}
 
     def test_nested_boxes_are_case_insensitive(self):
         cb = ConfigBox({"Database": {"Host": "h"}})

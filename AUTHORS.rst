@@ -5,6 +5,8 @@ reporting, all input is greatly appreciated!
 
 Code contributions:
 
+- Alexandre Bertho (alexbertho)
+- parijat1222q
 - Alexandre Decan (AlexandreDecan)
 - dhilipsiva (dhilipsiva)
 - MAA (FooBarQuaxx)
@@ -57,7 +59,18 @@ Code contributions:
 - machines-6657 (machines-6657)
 - Chris (ChrisJr404)
 - gyanu2507 (gyanu2507)
-
+- Rahul (rahul05ranjan)
+- Anish Pentyala (anishpentyala)
+- Vansh Jenikumar Barfiwala (vanshbarfiwala-lgtm)
+- Waseem Mushtaq (waseem1302-x)
+- anticipate218
+- SU, Yanyu (TohruSu)
+- youdie006
+- imsurya26
+- Greg Stein (gstein)
+- GreedyC
+- Amal Saidov (amalsaidov)
+- Aschenbath
 
 Suggestions and bug reporting:
 
@@ -122,4 +135,6 @@ Suggestions and bug reporting:
 - tan_unique (vinson0522)
 - lin (theman6660)
 - HocVoNgThai
-- Aschenbath
+
+- Mrunmayee Daware (Mrun25)
+- Peter Olkhovets (peterolkhov)
