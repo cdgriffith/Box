@@ -198,8 +198,11 @@ def test_subclass_can_set_initial_attributes_during_construction():
 
 @pytest.mark.parametrize("attribute", ["parent.child", "parent_child"])
 def test_shadowed_dotted_path_does_not_create_nested_field(attribute):
-    value = StrictBox(parent={}, box_dots=True)
+    # A literal dotted key is only stored when its prefix is not a container (#356), so define it
+    # first and shadow it with a nested box afterwards
+    value = StrictBox(parent=1, box_dots=True)
     value.update({"parent.child": 1})
+    value["parent"] = {}
     with pytest.raises(BoxKeyError):
         setattr(value, attribute, 2)
     assert value.to_dict() == {"parent": {}, "parent.child": 1}
