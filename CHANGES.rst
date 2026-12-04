@@ -1,5 +1,10 @@
 Changelog
 
+Unreleased
+----------
+
+* Fixing BoxList.from_csv rejecting string input with carriage-return record separators, while the same data loaded from a file works. CSV strings now use universal newline handling without changing newlines inside quoted fields.
+
 Version 8.1.0
 -------------
 
