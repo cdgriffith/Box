@@ -1,6 +1,6 @@
 import pytest
 
-from box import Box, BoxError
+from box import Box, BoxError, ConfigBox
 
 
 @pytest.mark.parametrize("frozen", [False, True])
@@ -60,3 +60,68 @@ def test_forced_merge_restores_permission_after_reentrant_recast():
     assert "__force_unfrozen" not in original._box_config
     with pytest.raises(BoxError):
         original.after = 3
+
+
+@pytest.mark.parametrize("box_class", [Box, ConfigBox])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("frozen", [False, True])
+def test_union_preserves_nested_frozen_state(box_class, reverse, frozen):
+    original = box_class({"existing": {"stored": 0}, "shared": {"original": 1}}, frozen_box=frozen)
+    incoming = {"shared": {"incoming": 2}, "rows": [{"value": 3}]}
+
+    result = incoming | original if reverse else original | incoming
+
+    assert isinstance(result, box_class)
+    assert result.shared == ({"original": 1} if reverse else {"incoming": 2})
+    assert result.existing == {"stored": 0}
+    assert result.rows[0] == {"value": 3}
+    if frozen:
+        assert isinstance(hash(result), int)
+        with pytest.raises(BoxError):
+            result.shared.extra = 4
+        with pytest.raises(BoxError):
+            result.rows[0].value = 4
+        with pytest.raises((BoxError, AttributeError)):
+            result.rows.append({"value": 5})
+    else:
+        result.shared.extra = 4
+        result.rows[0].value = 4
+
+    assert original.shared == {"original": 1}
+    assert incoming == {"shared": {"incoming": 2}, "rows": [{"value": 3}]}
+
+
+@pytest.mark.parametrize("operation", ["same-class", "boxed-values", "reflected"])
+def test_frozen_union_copies_preboxed_mutable_children(operation):
+    incoming = Box({"nested": {"value": 1}, "rows": [{"value": 2}]})
+    frozen = Box({"other": 3}, frozen_box=True)
+    if operation == "same-class":
+        result = frozen | incoming
+    elif operation == "boxed-values":
+        result = frozen | {"nested": incoming.nested, "rows": incoming.rows}
+    else:
+
+        class ReflectedConfigBox(ConfigBox):
+            def __ror__(self, other):
+                return super().__ror__(other)
+
+        result = incoming | ReflectedConfigBox({"other": 3}, frozen_box=True)
+
+    expected = Box(incoming, frozen_box=True)
+    assert result.nested == expected.nested
+    assert result.rows == expected.rows
+    assert result.rows is not incoming.rows
+    assert isinstance(hash(result), int)
+    with pytest.raises(BoxError):
+        result.nested.value = 4
+    with pytest.raises(BoxError):
+        result.rows.append({"value": 5})
+    with pytest.raises(BoxError):
+        result.rows[0].value = 6
+
+    incoming.nested.value = 7
+    incoming.rows[0].value = 8
+    incoming.rows.append({"value": 9})
+    assert result.nested.value == 1
+    assert len(result.rows) == 1
+    assert result.rows[0].value == 2

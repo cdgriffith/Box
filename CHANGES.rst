@@ -1,5 +1,11 @@
 Changelog
 
+Unreleased
+----------
+
+* Keep nested mappings and lists frozen after a shallow union using ``|`` on a frozen Box,
+  in either operand order.
+
 Version 8.1.0
 -------------
 
