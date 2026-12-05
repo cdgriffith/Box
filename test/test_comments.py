@@ -473,3 +473,43 @@ def test_inplace_repetition_keeps_comments_on_false_valued_subclass():
     values.set_comment(0, "explanation")
     values *= 1
     assert values.get_comment(0) == {"eol": "explanation"}
+
+
+@pytest.mark.parametrize("delete", [False, True])
+@pytest.mark.parametrize("bounds", [(1, 3, None), (3, None, -2), (2, 2, 1)])
+def test_slice_mutation_with_comments_evaluates_bounds_once(delete, bounds):
+    events = []
+
+    class Index:
+        def __init__(self, name, value):
+            self.name, self.value = name, value
+            self.called = False
+
+        def __index__(self):
+            if self.called:
+                raise RuntimeError("index evaluated twice")
+            self.called = True
+            events.append(self.name)
+            return self.value
+
+    values = BoxList(["a", "b", "c", "d"])
+    for i, value in enumerate(values):
+        values.set_comment(i, value)
+    selection = slice(
+        *(Index(name, value) if value is not None else None for name, value in zip(("start", "stop", "step"), bounds))
+    )
+    plain_selection = slice(*bounds)
+    expected = list(values)
+    if delete:
+        del expected[plain_selection]
+        del values[selection]
+    else:
+        replacement = ["new"] * len(expected[plain_selection])
+        expected[plain_selection] = replacement
+        values[selection] = replacement
+    assert values == expected
+    assert events == [
+        name for name, value in zip(("step", "start", "stop"), (bounds[2], bounds[0], bounds[1])) if value is not None
+    ]
+    for i, value in enumerate(values):
+        assert values.get_comment(i) == (None if value == "new" else {"eol": value})
