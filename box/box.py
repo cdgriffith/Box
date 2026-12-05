@@ -450,20 +450,31 @@ class Box(dict):
     def __or__(self, other: Mapping[Any, Any]):
         if not isinstance(other, dict):
             raise BoxTypeError("Box can only merge two boxes or a box and a dictionary.")
-        new_box = self.copy()
-        new_box._box_config["frozen_box"] = False
-        new_box.update(other)  # type: ignore[attr-defined]
-        new_box._box_config["frozen_box"] = self._box_config["frozen_box"]
-        return new_box
+        return self.copy().__union_update(other)
 
     def __ror__(self, other: Mapping[Any, Any]):
         if not isinstance(other, dict):
             raise BoxTypeError("Box can only merge two boxes or a box and a dictionary.")
-        new_box = other.copy() if isinstance(other, Box) else self.__new_from_plain(other)
-        new_box._box_config["frozen_box"] = False  # type: ignore[attr-defined]
-        new_box.update(self)  # type: ignore[attr-defined]
-        new_box._box_config["frozen_box"] = self._box_config["frozen_box"]  # type: ignore[attr-defined]
-        return new_box
+        frozen = self._box_config["frozen_box"]
+        if not isinstance(other, Box):
+            new_box = self.__new_from_plain(other, frozen=frozen)
+        elif other._box_config["frozen_box"] == frozen:
+            new_box = other.copy()
+        else:
+            new_box = other.__copy_with_frozen(frozen)
+        return new_box.__union_update(self)
+
+    def __union_update(self, other: Mapping[Any, Any]):
+        # Let the new box accept writes without constructing mutable children.
+        if self._box_config["frozen_box"]:
+            self._box_config["__force_unfrozen"] = True
+            try:
+                self.update(other)
+            finally:
+                self._box_config.pop("__force_unfrozen", None)
+        else:
+            self.update(other)
+        return self
 
     def __ior__(self, other: Mapping[Any, Any]):  # type: ignore[override]
         if not isinstance(other, dict):
@@ -598,7 +609,11 @@ class Box(dict):
         return new
 
     def copy(self):
+        return self.__copy_with_frozen(self._box_config["frozen_box"])
+
+    def __copy_with_frozen(self, frozen: bool):
         config = self.__box_config()
+        config["frozen_box"] = frozen
         config.pop("box_namespace")  # Detach namespace; it will be reassigned if we nest again
         return self.__copy_internals(self.__class__(super().copy(), **config))
 
@@ -1141,7 +1156,7 @@ class Box(dict):
         return out_dict
 
     def update(self, *args, **kwargs):
-        if self._box_config["frozen_box"]:
+        if self._box_config["frozen_box"] and not self._box_config.get("__force_unfrozen"):
             raise BoxError("Box is frozen")
         if len(args) > 1:
             raise BoxTypeError(f"update expected at most 1 argument, got {len(args)}")

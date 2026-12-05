@@ -5,6 +5,7 @@ reporting, all input is greatly appreciated!
 
 Code contributions:
 
+- (shanwd)
 - Alexandre Bertho (alexbertho)
 - parijat1222q
 - Alexandre Decan (AlexandreDecan)
