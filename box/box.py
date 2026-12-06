@@ -797,6 +797,9 @@ class Box(dict):
             if self._box_config["frozen_box"]:
                 # A frozen Box gets its own frozen copy, the list it was given stays as it was
                 value = box.BoxList(value, **self.__box_config(extra_namespace=item))
+            elif value.box_options.get("frozen_box"):
+                # A frozen BoxList is never changed, so an unfrozen Box gets its own copy of it
+                value = box.BoxList(value, **self.__box_config(extra_namespace=item))
             else:
                 value.box_options.update(self.__box_config(extra_namespace=item))
         elif self._box_config["modify_tuples_box"] and isinstance(value, tuple):
@@ -983,7 +986,7 @@ class Box(dict):
                 if isinstance(child, Box):
                     children = child.__dots_int_key(children)
                 if hasattr(child, "__setitem__"):
-                    return child.__setitem__(children, value)
+                    return self.__set_in_child(child, children, value)
             elif self._box_config["default_box"]:
                 self._flush_pending_parent()
                 if children.startswith("["):
@@ -992,18 +995,7 @@ class Box(dict):
                     super().__setitem__(
                         first_item, self._box_config["box_class"](**self.__box_config(extra_namespace=first_item))
                     )
-                child = self[first_item]
-                if isinstance(child, Box) and (
-                    self._box_config.get("__force_unfrozen") or not self._box_config["__created"]
-                ):
-                    # This write created the parent just now. When this box may still be written to while
-                    # frozen (it is being constructed, or filled internally), the new parent may be too.
-                    child._box_config["__force_unfrozen"] = True
-                    try:
-                        return child.__setitem__(children, value)
-                    finally:
-                        child._box_config.pop("__force_unfrozen", None)
-                return child.__setitem__(children, value)
+                return self.__set_in_child(self[first_item], children, value)
             else:
                 raise BoxKeyError(f"'{self.__class__}' object has no attribute {first_item}")
         value = self.__recast(key, value)
@@ -1013,6 +1005,23 @@ class Box(dict):
         if self._box_config["conversion_box"] and self._box_config["box_duplicates"] != "ignore":
             self._conversion_checks(key)
         self.__convert_and_store(key, value)
+
+    def __set_in_child(self, child, key, value):
+        """Write a dotted key's remainder into a child Box. While this box may still be written to although
+        frozen (it is being constructed, or filled internally by a union or merge), so may its children: they
+        were created for it and belong to it alone."""
+        if (
+            isinstance(child, Box)
+            and child._box_config["frozen_box"]
+            and not child._box_config.get("__force_unfrozen")
+            and (self._box_config.get("__force_unfrozen") or not self._box_config["__created"])
+        ):
+            child._box_config["__force_unfrozen"] = True
+            try:
+                return child.__setitem__(key, value)
+            finally:
+                child._box_config.pop("__force_unfrozen", None)
+        return child.__setitem__(key, value)
 
     def __setattr__(self, key, value):
         if key == "_box_config":

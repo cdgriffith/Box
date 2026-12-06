@@ -158,3 +158,56 @@ def test_frozen_dotted_default_box_creates_missing_parents(key):
         with pytest.raises(BoxError):
             result.a.extra = 2
         assert "__force_unfrozen" not in result.a._box_config
+
+
+def _frozen_with_box_list():
+    # Built from a Box, so "rows" is stored as a frozen BoxList rather than a tuple
+    return Box(Box({"rows": [1, {"a": 1}]}), frozen_box=True)
+
+
+@pytest.mark.parametrize(
+    "operation",
+    ["union", "add", "constructor", "update"],
+)
+def test_unfrozen_box_copies_frozen_box_list(operation):
+    frozen = _frozen_with_box_list()
+    if operation == "union":
+        result = Box({"x": 1}) | frozen
+    elif operation == "add":
+        result = Box({"x": 1}) + frozen
+    elif operation == "constructor":
+        result = Box(frozen)
+    else:
+        result = Box()
+        result.update(frozen)
+
+    assert result.rows is not frozen.rows
+    result.rows.append(2)
+    assert result.rows == [1, {"a": 1}, 2]
+    assert frozen.rows == [1, {"a": 1}]
+    assert frozen.rows.box_options["frozen_box"] is True
+    with pytest.raises(BoxError):
+        frozen.rows.append(3)
+
+
+@pytest.mark.parametrize("operation", ["union", "add", "constructor"])
+def test_frozen_dotted_write_into_existing_child(operation):
+    options = {"frozen_box": True, "box_dots": True, "default_box": True}
+    original = Box({"z": 1, "n": {"m": 1}}, **options)
+    if operation == "union":
+        result = original | {"n.x": 2}
+    elif operation == "add":
+        result = original + {"n.x": 2}
+    else:
+        result = Box({"n": {"m": 1}, "n.x": 2}, **options)
+
+    assert result.n == {"m": 1, "x": 2}
+    assert isinstance(hash(result), int)
+    with pytest.raises(BoxError):
+        result.n.y = 3
+    assert "__force_unfrozen" not in result.n._box_config
+    if operation != "constructor":
+        assert original.n == {"m": 1}
+        assert "__force_unfrozen" not in original.n._box_config
+        with pytest.raises(BoxError):
+            original.n.y = 3
