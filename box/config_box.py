@@ -108,7 +108,11 @@ class ConfigBox(Box):
             config["__ci_index"] = None
 
     def _ci_check_frozen(self):
-        if self._box_config["frozen_box"] and self._box_config["__created"]:
+        if (
+            self._box_config["frozen_box"]
+            and self._box_config["__created"]
+            and not self._box_config.get("__force_unfrozen")
+        ):
             raise BoxError("Box is frozen")
 
     def _ci_take_over(self, key, keep_value=False):
@@ -199,7 +203,7 @@ class ConfigBox(Box):
         self._ci_after_write(key, len_before, was_present)
 
     def update(self, *args, **kwargs):
-        if self._box_config["frozen_box"]:
+        if self._box_config["frozen_box"] and not self._box_config.get("__force_unfrozen"):
             raise BoxError("Box is frozen")
         if len(args) > 1:
             raise BoxTypeError(f"update expected at most 1 argument, got {len(args)}")

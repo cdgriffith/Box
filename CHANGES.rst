@@ -4,6 +4,10 @@ Unreleased
 ----------
 
 * Fixing BoxList.from_csv raising csv.Error on a CSV string that uses carriage returns (\r) as record separators, while the same data from a file worked. CSV strings are now read with newline="" like files, so \r, \n and \r\n record endings all work and line breaks inside quoted fields are kept as is (thanks to Mayank Dhingra)
+* Fixing a union (|) with a frozen Box or ConfigBox leaving the new nested Boxes and BoxLists mutable, so the result could not be hashed, in either operand order (box | dict and dict | box) (thanks to SHANN)
+* Fixing a frozen Box with box_dots and default_box raising BoxError when a dotted key needs a missing parent while the Box is built or combined, e.g. Box({"a.b": 1}, frozen_box=True, box_dots=True, default_box=True), dict + frozen Box and frozen Box + dict
+* Fixing a dotted key on a frozen Box with box_dots raising BoxError when its parent already exists while the Box is built or combined, e.g. frozen Box | {"n.x": 2} where n is a nested Box
+* Fixing an unfrozen Box given a frozen BoxList, e.g. by Box(frozen_box), unfrozen | frozen, unfrozen + frozen or update(), sharing that list and unfreezing it in place, so the frozen Box could be changed. The unfrozen Box now gets its own copy
 
 Version 8.1.0
 -------------
