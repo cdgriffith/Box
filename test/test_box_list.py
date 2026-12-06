@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # Test files gathered from json.org and yaml.org
 
+import csv
 import json
 import operator
 import os
@@ -427,6 +428,32 @@ class TestBoxList:
             assert bl[1] == {"Number": "2", "Name": "Sam"}
             with pytest.raises(BoxError):
                 bl[1].Name = "Pat"
+
+    @pytest.mark.parametrize("record_separator", ["\r", "\n", "\r\n"])
+    @pytest.mark.parametrize("delimiter", [",", ";"])
+    def test_from_csv_record_separators(self, record_separator, delimiter, tmp_path):
+        description = "before\rmiddle\nafter\r\nlast"
+        text = record_separator.join(
+            [f"Name{delimiter}Description", f'Alice{delimiter}"{description}"', f"Bob{delimiter}plain", ""]
+        )
+        file = tmp_path / "records.csv"
+        file.write_bytes(text.encode("utf-8"))
+        expected = [{"Name": "Alice", "Description": description}, {"Name": "Bob", "Description": "plain"}]
+
+        for result in (
+            BoxList.from_csv(text, delimiter=delimiter),
+            BoxList.from_csv(filename=file, delimiter=delimiter),
+        ):
+            assert result.to_list() == expected
+            assert result[0].Description == description
+
+    def test_from_csv_mixed_record_separators(self):
+        result = BoxList.from_csv("Name\nAlice\rBob\r\nChris\n")
+        assert result.to_list() == [{"Name": "Alice"}, {"Name": "Bob"}, {"Name": "Chris"}]
+
+    def test_from_csv_strict_incomplete_field(self):
+        with pytest.raises(csv.Error, match="unexpected end of data"):
+            BoxList.from_csv('Name,Description\rAlice,"unfinished', strict=True)
 
     def test_bad_csv(self):
         data = BoxList([{"test": 1}, {"bad": 2, "data": 3}])
