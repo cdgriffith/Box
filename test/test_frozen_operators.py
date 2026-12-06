@@ -125,3 +125,36 @@ def test_frozen_union_copies_preboxed_mutable_children(operation):
     assert result.nested.value == 1
     assert len(result.rows) == 1
     assert result.rows[0].value == 2
+
+
+@pytest.mark.parametrize("box_class", [Box, ConfigBox])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("key", ["a.b", "a.b.c"])
+def test_frozen_union_creates_missing_dotted_parents(box_class, reverse, key):
+    original = box_class({"z": 1}, frozen_box=True, box_dots=True, default_box=True)
+    incoming = {key: 1}
+
+    result = incoming | original if reverse else original | incoming
+
+    assert result[key] == 1
+    assert result.z == 1
+    assert isinstance(hash(result), int)
+    with pytest.raises(BoxError):
+        result.a.extra = 2
+    assert "__force_unfrozen" not in result._box_config
+    assert "__force_unfrozen" not in result.a._box_config
+    assert "a" not in original
+
+
+@pytest.mark.parametrize("key", ["a.b", "a.b.c"])
+def test_frozen_dotted_default_box_creates_missing_parents(key):
+    options = {"frozen_box": True, "box_dots": True, "default_box": True}
+    constructed = Box({key: 1}, **options)
+    added = {key: 1} + Box({"z": 1}, **options)
+
+    for result in (constructed, added):
+        assert result[key] == 1
+        assert isinstance(hash(result), int)
+        with pytest.raises(BoxError):
+            result.a.extra = 2
+        assert "__force_unfrozen" not in result.a._box_config

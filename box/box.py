@@ -992,7 +992,18 @@ class Box(dict):
                     super().__setitem__(
                         first_item, self._box_config["box_class"](**self.__box_config(extra_namespace=first_item))
                     )
-                return self[first_item].__setitem__(children, value)
+                child = self[first_item]
+                if isinstance(child, Box) and (
+                    self._box_config.get("__force_unfrozen") or not self._box_config["__created"]
+                ):
+                    # This write created the parent just now. When this box may still be written to while
+                    # frozen (it is being constructed, or filled internally), the new parent may be too.
+                    child._box_config["__force_unfrozen"] = True
+                    try:
+                        return child.__setitem__(children, value)
+                    finally:
+                        child._box_config.pop("__force_unfrozen", None)
+                return child.__setitem__(children, value)
             else:
                 raise BoxKeyError(f"'{self.__class__}' object has no attribute {first_item}")
         value = self.__recast(key, value)
