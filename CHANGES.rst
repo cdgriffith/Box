@@ -3,8 +3,8 @@ Changelog
 Unreleased
 ----------
 
-* Keep nested mappings and lists frozen after a shallow union using ``|`` on a frozen Box,
-  in either operand order.
+* Fixing a union (|) with a frozen Box or ConfigBox leaving the new nested Boxes and BoxLists mutable, so the result could not be hashed, in either operand order (box | dict and dict | box) (thanks to SHANN)
+* Fixing a frozen Box with box_dots and default_box raising BoxError when a dotted key needs a missing parent while the Box is built or combined, e.g. Box({"a.b": 1}, frozen_box=True, box_dots=True, default_box=True), dict + frozen Box and frozen Box + dict
 
 Version 8.1.0
 -------------
