@@ -35,7 +35,10 @@ POSITIONS = ("before", "eol")
 # Every character YAML treats as a line break. A comment line must never contain one, or the text
 # after it would be read back as YAML content.
 _LINE_BREAKS = re.compile("\r\n|[\r\n\x85\u2028\u2029]")
-_CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# Characters YAML can't have in a document at all (C0 / C1 controls and DEL, other than tab and the line
+# breaks above, lone surrogates, U+FFFE and U+FFFF). A comment holding one would make to_yaml write YAML
+# that can't be loaded again.
+_CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f\ud800-\udfff\ufffe\uffff]")
 DOCUMENT_POSITIONS = ("start", "end")
 
 
@@ -62,7 +65,7 @@ def normalize(position: Any, text: Any, document: bool = False) -> Any:
     if not isinstance(text, str):
         raise BoxValueError(f"comment must be a string, not {type(text).__name__}")
     if _CONTROL.search(text):
-        raise BoxValueError("comments can't contain control characters")
+        raise BoxValueError("comments can't contain control characters or other characters YAML doesn't allow")
     if position == "eol":
         if _LINE_BREAKS.search(text):
             raise BoxValueError("an end of line comment must be a single line")
