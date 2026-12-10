@@ -4,6 +4,7 @@ Unreleased
 ----------
 
 * Fixing BoxList.from_csv raising csv.Error on a CSV string that uses carriage returns (\r) as record separators, while the same data from a file worked. CSV strings are now read with newline="" like files, so \r, \n and \r\n record endings all work and line breaks inside quoted fields are kept as is (thanks to Mayank Dhingra)
+* Fixing set_comment accepting characters YAML doesn't allow in a document (C1 control characters such as \x80 or \x9b, lone surrogates, U+FFFE and U+FFFF), so to_yaml wrote YAML that could not be loaded again. They are now rejected with BoxValueError like the other control characters (thanks to Marco)
 
 Version 8.1.0
 -------------

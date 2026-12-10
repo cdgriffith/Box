@@ -435,6 +435,21 @@ class TestCommentTextIsNeverYaml:
         with pytest.raises(BoxValueError, match="control characters"):
             Box(a=1).set_comment("a", f"x{char}y", position="before")
 
+    @pytest.mark.parametrize("char", ["\x80", "\x84", "\x86", "\x9b", "\x9f", "\ud800", "\udfff", "\ufffe", "\uffff"])
+    @pytest.mark.parametrize("key, position", [("a", "eol"), ("a", "before"), (None, "start"), (None, "end")])
+    def test_characters_yaml_does_not_allow_are_rejected(self, char, key, position):
+        # Written into a comment they made to_yaml produce YAML that can't be loaded again
+        bx = Box(a=1)
+        with pytest.raises(BoxValueError, match="control characters"):
+            bx.set_comment(key, f"x{char}y", position=position)
+        assert bx.get_comment(key) is None
+
+    @pytest.mark.parametrize("char", ["\xa0", "\u3000", "\ufeff", "\ufffd", "\U0001f600"])
+    def test_printable_unicode_is_fine(self, char):
+        bx = Box(a=1)
+        bx.set_comment("a", f"x{char}y")
+        assert Box.from_yaml(bx.to_yaml()).get_comment("a") == {"eol": f"x{char}y"}
+
     def test_tabs_are_fine(self):
         bx = Box(a=1)
         bx.set_comment("a", "x\ty")
