@@ -581,6 +581,8 @@ class Box(dict):
                     return self.__get_default(key)
                 else:
                     return None
+            if isinstance(default, self._box_config["box_intact_types"]):
+                return default
             if isinstance(default, dict) and not isinstance(default, Box):
                 return self._box_config["box_class"](default, **self.__box_config(extra_namespace=key))
             if isinstance(default, list) and not isinstance(default, box.BoxList):
@@ -1272,10 +1274,11 @@ class Box(dict):
         if item in self:
             return self[item]
 
-        if isinstance(default, dict):
-            default = self._box_config["box_class"](default, **self.__box_config(extra_namespace=item))
-        if isinstance(default, list):
-            default = box.BoxList(default, **self.__box_config(extra_namespace=item))
+        if not isinstance(default, self._box_config["box_intact_types"]):
+            if isinstance(default, dict):
+                default = self._box_config["box_class"](default, **self.__box_config(extra_namespace=item))
+            if isinstance(default, list):
+                default = box.BoxList(default, **self.__box_config(extra_namespace=item))
         self[item] = default
         return self[item]
 
