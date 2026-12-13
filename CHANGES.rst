@@ -4,6 +4,7 @@ Unreleased
 ----------
 
 * Fixing BoxList.from_csv raising csv.Error on a CSV string that uses carriage returns (\r) as record separators, while the same data from a file worked. CSV strings are now read with newline="" like files, so \r, \n and \r\n record endings all work and line breaks inside quoted fields are kept as is (thanks to Mayank Dhingra)
+* Fixing a ``default_box_create_on_get`` lookup of a missing ``box_dots`` list path such as ``box["l[0]"]`` storing the default under an empty-string key (``{"l": {"": [{}]}}``) instead of creating a list as assignment does (``{"l": [{}]}``) (thanks to Allyson Santos)
 
 Version 8.1.0
 -------------
