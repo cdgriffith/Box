@@ -70,9 +70,10 @@ python3 -I .claude/skills/maintainer-check/scripts/maintainer_check.py collect \
 
 ### 1b. Retarget PRs aimed at `master` (standing rule, no need to ask)
 
-`master` takes only Chris's version-release PRs, opened from `cdgriffith/<repo>:develop`. Every
-other open PR whose base is `master` (outside contributors, bots, and Chris's own non-release
-branches) moves to `develop`. The collector lists them in `retarget_to_dev`. For each one:
+Only Chris sends PRs into `master`. Every open PR into `master` that someone else opened
+(outside contributors, collaborators, bots) moves to `develop`. Chris's own PRs are never
+retargeted, whatever their branch: report a non-`develop` one of his into `master` as a note,
+and leave it where it is. The collector lists them in `retarget_to_dev`. For each one:
 
 ```bash
 python3 -I .claude/skills/maintainer-check/scripts/maintainer_check.py retarget \

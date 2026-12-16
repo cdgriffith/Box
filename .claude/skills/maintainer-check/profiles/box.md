@@ -4,8 +4,9 @@
   conversions (JSON, YAML, TOML, msgpack, CSV). It has an optional Cython-compiled build.
   Widely used, and edge-case behaviour matters to users.
 - Maintainer logins: `cdgriffith`.
-- Only Chris's `develop` -> `master` version PRs may target `master`. Any other PR into `master`
-  is moved to `develop` automatically (SKILL.md step 1b).
+- Only Chris opens PRs into `master` (normally his `develop` -> `master` version PRs). Anyone
+  else's PR into `master` is moved to `develop` automatically; his own are never moved
+  (SKILL.md step 1b).
 - Branches: `master` holds releases; `develop` is where work lands. Old maintenance branches
   (`4.0`, `5.0`, `6.0`, `maintenance-2.2`, `heritage`) and stale feature branches exist; ignore
   them unless asked.

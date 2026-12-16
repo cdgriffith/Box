@@ -30,8 +30,8 @@ Work from the `scan-pr` output plus the full diff, read as text. Check every ite
 - Does the PR match its description and a real issue? Unrelated drive-by edits (README links,
   FUNDING, CI, dependency bumps) bundled with a fix are a classic way to slip something in.
 - Commit authors other than the PR author, and odd commit messages (`text_flags`).
-- Base branch: the PR should target the profile's dev branch. A PR straight into `master`
-  bypasses the release flow (puremagic's guard fails it on purpose).
+- Base branch: the PR should target the profile's dev branch. Another person's PR straight into
+  `master` bypasses the release flow (puremagic's guard fails it on purpose); step 1b moves it.
 
 ### 2. Paths that need a maintainer, never an approval
 

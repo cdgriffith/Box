@@ -5,8 +5,9 @@
   installer and launcher (`cmd/`). It is an end-user **application**, not a library, so
   "API" means user-visible behaviour, settings and saved config, queue and profile files.
 - Maintainer logins: `cdgriffith`.
-- Only Chris's `develop` -> `master` version PRs may target `master`. Any other PR into `master`
-  is moved to `develop` automatically (SKILL.md step 1b).
+- Only Chris opens PRs into `master` (normally his `develop` -> `master` version PRs). Anyone
+  else's PR into `master` is moved to `develop` automatically; his own are never moved
+  (SKILL.md step 1b).
 - Branches: `master` holds releases; `develop` is where work lands (PRs target `develop`). The
   `4.x` branch is legacy.
 - **Discussions: on.** Check them every run. The collector uses GraphQL; if that is refused,

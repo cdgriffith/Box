@@ -421,24 +421,20 @@ RETARGET_COMMENT = (
 
 
 def needs_retarget(pr: dict, repo: str, maintainers: set[str], dev_branch: str, release_branch: str) -> bool:
-    """True when an open PR targets the release branch but is not a maintainer's dev -> release version PR.
+    """True when an open PR by someone other than a maintainer targets the release branch.
 
-    Only `<repo>:<dev_branch>` opened by a maintainer may target the release branch; everything else
-    is moved to the dev branch.
+    A maintainer's own PRs are never moved, whatever their head branch: the maintainer chooses where
+    they go. Everyone else's PRs (contributors, collaborators, bots) are moved to the dev branch.
+    `repo` and `dev_branch` are unused, kept so every caller passes the same arguments.
 
     Example: needs_retarget({"state": "open", "base": {"ref": "master"}, "user": {"login": "someone"},
         "head": {"ref": "fix/x", "repo": {"full_name": "someone/box"}}}, "cdgriffith/box",
         {"cdgriffith"}, "develop", "master") -> True
-    Example: the same with user "cdgriffith" and head "develop" in "cdgriffith/box" -> False
+    Example: the same with user "cdgriffith" and any head branch -> False
     """
     if pr.get("state") != "open" or pr["base"]["ref"] != release_branch:
         return False
-    is_release_pr = (
-        (pr.get("user") or {}).get("login", "").lower() in maintainers
-        and pr["head"]["ref"] == dev_branch
-        and (pr["head"].get("repo") or {}).get("full_name", "").lower() == repo.lower()
-    )
-    return not is_release_pr
+    return (pr.get("user") or {}).get("login", "").lower() not in maintainers
 
 
 def retarget_pull_request(repo: str, number: int, maintainers: set[str], dev_branch: str, release_branch: str) -> dict:

@@ -4,8 +4,9 @@
   numbers, used as a library and a CLI. Many dependents, so API stability matters.
 - Maintainer logins: `cdgriffith`.
 - Branches: `master` holds only releases; `develop` is where all work lands. The **Master Source
-  Guard** workflow fails any PR into `master` that is not `cdgriffith/puremagic:develop`. Any
-  other PR into `master` is moved to `develop` automatically (SKILL.md step 1b).
+  Guard** workflow fails any PR into `master` that is not `cdgriffith/puremagic:develop`. Anyone
+  else's PR into `master` is moved to `develop` automatically; Chris's own are never moved,
+  though the guard still fails his non-`develop` ones (SKILL.md step 1b).
 - Discussions: off. Issue templates: none.
 - Python: `requires-python >=3.12`; CI runs 3.12-3.15 on Ubuntu, plus 3.15 on macOS and Windows.
   Checks: ruff, ty, pytest, twine check.
