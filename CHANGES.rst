@@ -3,6 +3,7 @@ Changelog
 Unreleased
 ----------
 
+* Preserve item comments when extending a BoxList with another BoxList using ``extend()`` or ``+=``.
 * Fixing BoxList.from_csv raising csv.Error on a CSV string that uses carriage returns (\r) as record separators, while the same data from a file worked. CSV strings are now read with newline="" like files, so \r, \n and \r\n record endings all work and line breaks inside quoted fields are kept as is (thanks to Mayank Dhingra)
 
 Version 8.1.0
