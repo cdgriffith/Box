@@ -4,6 +4,7 @@ Unreleased
 ----------
 
 * Fixing BoxList.from_csv raising csv.Error on a CSV string that uses carriage returns (\r) as record separators, while the same data from a file worked. CSV strings are now read with newline="" like files, so \r, \n and \r\n record endings all work and line breaks inside quoted fields are kept as is (thanks to Mayank Dhingra)
+* Fixing #392 ConfigBox bool(), int(), float() and list() (and getboolean(), getint(), getfloat()) ignoring an explicit default for a missing key when default_box is on: bool() returned False and the others raised TypeError, because the lookup returned the empty default box instead. The default is now returned, calls without a default are unchanged (thanks to Pratyush Deo Singh)
 
 Version 8.1.0
 -------------

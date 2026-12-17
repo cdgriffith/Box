@@ -48,3 +48,35 @@ class TestConfigBox:
     def test_config_default(self):
         bx4 = Box(default_box=True, default_box_attr=ConfigBox)
         assert isinstance(bx4.bbbbb, ConfigBox)
+
+    def test_transform_defaults_with_default_box(self):
+        # #392 an explicit default wins over default_box for a missing key
+        for options in (
+            {"default_box": True},
+            {"default_box": True, "default_box_attr": None},
+            {"default_box": True, "default_box_create_on_get": True},
+            {"default_box": True, "conversion_box": False},
+        ):
+            cns = ConfigBox({"name": "x"}, **options)
+            assert cns.bool("debug", True) is True
+            assert cns.int("port", 8080) == 8080
+            assert cns.float("ratio", 1.5) == 1.5
+            assert cns.list("hosts", ["a"]) == ["a"]
+            assert cns.getboolean("verbose", True) is True
+            assert cns.getint("workers", 4) == 4
+            assert cns.getfloat("timeout", 2.5) == 2.5
+            assert cns.to_dict() == {"name": "x"}
+
+    def test_transform_defaults_with_default_box_existing_keys(self):
+        # #392 a default does not hide keys that attribute access finds
+        cns = ConfigBox(
+            {"Debug": "no", "my key": "7", "a": {"b": "1.5"}, "camelCase": "x,y"},
+            default_box=True,
+            box_dots=True,
+            camel_killer_box=True,
+        )
+        assert cns.bool("debug", True) is False
+        assert cns.int("my_key", 1) == 7
+        assert cns.float("a.b", 0.1) == 1.5
+        assert cns.list("camel_case", ["z"]) == ["x", "y"]
+        assert cns.int("a.missing", 3) == 3
