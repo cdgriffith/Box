@@ -31,6 +31,8 @@ jobs:
 
     - name: Install uv
       uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      with:
+        enable-cache: false
 
     # Isolated build: Cython is not part of the build requirements, so this is the pure Python sdist and wheel
     - name: Build and check
@@ -67,10 +69,14 @@ jobs:
         python-version: ${{ matrix.python-version }}
     - name: Install uv
       uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      with:
+        enable-cache: false
     - name: Install build dependencies
+      env:
+        PYTHON_PATH: ${{ steps.setup-python.outputs.python-path }}
       run: |
-        uv venv --python "${{ steps.setup-python.outputs.python-path }}"
-        uv pip install "setuptools>=77" wheel "Cython>=3.3.1"
+        uv venv --python "$PYTHON_PATH"
+        uv pip install "setuptools==84.2.1" "wheel==0.48.0" "Cython==3.3.1"
     # No build isolation so the Cython installed above is used to build the compiled wheel
     - name: Build and check
       run: |
@@ -95,6 +101,8 @@ jobs:
         persist-credentials: false
     - name: Install uv
       uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      with:
+        enable-cache: false
 
     # Build targets and test commands are configured in [tool.cibuildwheel] in pyproject.toml
     - name: Build wheels

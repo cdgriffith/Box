@@ -1,4 +1,4 @@
-from collections.abc import Callable
+import tomllib
 from os import PathLike
 from typing import Any
 
@@ -11,7 +11,7 @@ toon_available: bool
 BOX_PARAMETERS: Any
 toml_read_library: Any | None
 toml_write_library: Any | None
-toml_decode_error: Callable | None
+toml_decode_error: type[tomllib.TOMLDecodeError]
 
 def _exists(filename: str | PathLike, create: bool = ...) -> Any: ...
 def _ruamel_to_builtin(obj: Any) -> Any: ...

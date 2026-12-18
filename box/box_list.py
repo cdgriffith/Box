@@ -54,9 +54,9 @@ class BoxList(list):
         return obj
 
     def __init__(self, iterable: Iterable | None = None, box_class: type[box.Box] = box.Box, **box_options):
-        values = iterable
+        values: Iterable = () if iterable is None else iterable
         if self:
-            values = list(iterable) if iterable is not None else []
+            values = list(values)
         super().clear()
         if iterable is not self:
             self.__dict__.pop("_box_comments", None)
@@ -105,7 +105,7 @@ class BoxList(list):
             if len(list_pos.group()) == len(key):
                 return self.__delitem__(pos)
             if hasattr(self[pos], "__delitem__"):
-                return self[pos].__delitem__(key[len(list_pos.group()) :].lstrip("."))  # type: ignore
+                return self[pos].__delitem__(key[len(list_pos.group()) :].lstrip("."))
         if not isinstance(key, slice) and hasattr(type(key), "__index__"):
             key = operator.index(key)
         length = len(self)
@@ -135,7 +135,7 @@ class BoxList(list):
                     if not isinstance(current, box.BoxList):
                         super().__setitem__(pos, box.BoxList(**self.box_options))
                 elif not isinstance(current, box.Box):
-                    super().__setitem__(pos, self.box_options.get("box_class")(**self.box_options))
+                    super().__setitem__(pos, self.box_options.get("box_class")(**self.box_options))  # ty: ignore[not-callable]
             return super().__getitem__(pos).__setitem__(children, value)
         if isinstance(key, slice):
 
@@ -168,7 +168,7 @@ class BoxList(list):
         self._comment_repeat(out, count, len(self))
         document = self.__dict__.get("_box_comments_document")
         if document:
-            out._comment_document().update(copy.deepcopy(document))
+            out._comment_document().update(copy.deepcopy(document))  # ty: ignore[missing-attribute]
         return out
 
     __rmul__ = __mul__
@@ -421,7 +421,8 @@ class BoxList(list):
         return self.copy()
 
     def __deepcopy__(self, memo=None):
-        out = self.__class__(**{**self.box_options, "frozen_box": False})
+        options: dict[str, Any] = {**self.box_options, "frozen_box": False}
+        out = self.__class__(**options)
         memo = memo or {}
         memo[id(self)] = out
         items = [copy.deepcopy(k, memo=memo) for k in self]
@@ -439,7 +440,7 @@ class BoxList(list):
         for name in ("_box_comments", "_box_comments_document"):
             if self.__dict__.get(name):
                 state[name] = self.__dict__[name]
-        return copyreg.__newobj__, (self.__class__,), state
+        return copyreg.__newobj__, (self.__class__,), state  # ty: ignore[missing-attribute]
 
     def __setstate__(self, state):
         if "items" not in state:

@@ -2,7 +2,10 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from box.box import Box, _parse_box_dots
+import builtins
+
+# The private helpers are left out of the shipped .pyi stubs, which type checkers read instead of this source
+from box.box import Box, _parse_box_dots  # ty: ignore[missing-module-member]
 from box.exceptions import BoxError, BoxTypeError
 
 
@@ -159,7 +162,7 @@ class ConfigBox(Box):
 
     def _comment_resolve(self, key):
         found = self._ci_key(key)
-        return found if found is not None else super()._comment_resolve(key)
+        return found if found is not None else super()._comment_resolve(key)  # ty: ignore[missing-attribute]
 
     def __getitem__(self, item, _ignore_default=False):
         return super().__getitem__(self._ci_resolve(item), _ignore_default=_ignore_default)
@@ -254,9 +257,9 @@ class ConfigBox(Box):
                 self._box_config.pop("__pending_parent", None)
                 parent._flush_pending_parent()
                 return
-        super()._flush_pending_parent()
+        super()._flush_pending_parent()  # ty: ignore[missing-attribute]
 
-    def __dir__(self) -> list[str]:
+    def __dir__(self) -> builtins.list[str]:
         return super().__dir__() + ["bool", "int", "float", "list", "getboolean", "getfloat", "getint"]
 
     def bool(self, item, default=None):
