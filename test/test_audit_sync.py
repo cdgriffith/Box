@@ -727,6 +727,18 @@ def test_add_copies_comments_of_both_lists_and_document():
     assert (left + [{"id": NEW}]).get_comment(len(left)) is None
 
 
+def test_extend_copies_item_comments_only():
+    left = BoxList(["a"])
+    right = BoxList(["b"])
+    right.set_comment(None, "source")
+    right.set_comment(0, "second")
+    left += right
+    assert left.get_comment(1) == {"eol": "second"}
+    assert left.get_comment() is None
+    left.extend(left)
+    assert left.get_comment(3) == {"eol": "second"}
+
+
 def test_mul_copies_document_comments():
     bl = annotated()
     bl.set_comment(None, "doc")
