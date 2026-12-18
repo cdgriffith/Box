@@ -581,6 +581,20 @@ class TestMergeUpdate:
         bx.merge_update({"l": IntactList([{"y": 1}])}, box_merge_lists="extend")
         assert type(bx.l) is IntactList and bx.l == [{"y": 1}]
 
+    def test_box_intact_types_defaults_keep_identity(self):
+        bx = Box(box_intact_types=(IntactDict, IntactList))
+        d = IntactDict(a=1)
+        l = IntactList([1])
+        assert bx.get("missing", d) is d
+        assert bx.get("missing", l) is l
+        assert bx.setdefault("d", d) is d
+        assert bx.setdefault("l", l) is l
+        assert bx["d"] is d and bx["l"] is l
+
+        plain = Box()
+        assert type(plain.get("missing", {"a": 1})) is Box
+        assert type(plain.setdefault("d", {"a": 1})) is Box
+
 
 class TestOperators:
     def test_add_merges_deeply_and_right_side_wins(self):
