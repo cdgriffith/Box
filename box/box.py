@@ -702,9 +702,14 @@ class Box(dict):
                 # (for example an int), so there is nowhere to store the default
                 if first_item not in self.keys():
                     self._flush_pending_parent()
-                    super().__setitem__(
-                        first_item, self._box_config["box_class"](**self.__box_config(extra_namespace=first_item))
+                    # A path continuing with "[...]" needs a list here, as __setitem__ creates,
+                    # otherwise "[0]" is stored under an empty-string key of a new Box
+                    container = (
+                        box.BoxList(**self.__box_config(extra_namespace=first_item))
+                        if children.startswith("[")
+                        else self._box_config["box_class"](**self.__box_config(extra_namespace=first_item))
                     )
+                    super().__setitem__(first_item, container)
                     self[first_item].__setitem__(children, value)
             else:
                 super().__setitem__(item, value)
