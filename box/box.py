@@ -465,7 +465,7 @@ class Box(dict):
         new_box._box_config["frozen_box"] = self._box_config["frozen_box"]  # type: ignore[attr-defined]
         return new_box
 
-    def __ior__(self, other: Mapping[Any, Any]):  # type: ignore[override]
+    def __ior__(self, other: Mapping[Any, Any]):  # type: ignore[override]  # ty: ignore[incompatible-method-override]
         if not isinstance(other, dict):
             raise BoxTypeError("Box can only merge two boxes or a box and a dictionary.")
         self.update(other)

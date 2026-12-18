@@ -2,6 +2,8 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import builtins
+
 from box.box import Box
 
 __all__ = ["SBox", "DDBox"]
@@ -28,7 +30,7 @@ class SBox(Box):
     ]
 
     @property
-    def dict(self) -> dict:
+    def dict(self) -> builtins.dict:
         return self.to_dict()
 
     @property
