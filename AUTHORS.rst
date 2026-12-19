@@ -5,6 +5,7 @@ reporting, all input is greatly appreciated!
 
 Code contributions:
 
+- Ray Tian (Jelly-RayTian)
 - Mayank Dhingra (mayankdhingra02)
 - Alexandre Bertho (alexbertho)
 - parijat1222q
