@@ -9,6 +9,7 @@ Unreleased
 * Changing the type stubs: `box_dots_exclude` accepts a compiled `re.Pattern`, `BoxList(iterable=None)` is allowed, and `toml_decode_error` is typed as the TOMLDecodeError class, all matching the runtime
 * Changing release builds to skip the uv cache
 * Fixing BoxList.from_csv raising csv.Error on a CSV string that uses carriage returns (\r) as record separators, while the same data from a file worked. CSV strings are now read with newline="" like files, so \r, \n and \r\n record endings all work and line breaks inside quoted fields are kept as is (thanks to Mayank Dhingra)
+* Fixing BoxList.to_csv raising IndexError on an empty BoxList and AttributeError on non-dictionary rows, and BoxList.from_csv raising TypeError when given an empty string or no input at all. All of these now raise BoxError, like the other from_* converters
 
 Version 8.1.0
 -------------
