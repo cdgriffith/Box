@@ -3,6 +3,7 @@ Changelog
 Unreleased
 ----------
 
+* Fixing dotted membership checks and Box.get() raising AttributeError when a path continues past a list item such as None or an integer
 * Adding a `maintainer-check` Claude Code skill for triaging new PRs, issues and comments, security reviewing outside PRs before their CI runs, and planning releases
 * Adding ty 1.4.0 type checking to CI and pre-commit, next to mypy
 * Changing #388 the tests workflow to pin the coverage job's actions to commit SHAs, use a read-only token, not persist checkout credentials, and drop the unused GITHUB_TOKEN from the test step (thanks to rahul05ranjan)
