@@ -61,6 +61,18 @@ Code contributions:
 - gyanu2507 (gyanu2507)
 - Rahul (rahul05ranjan)
 - Anish Pentyala (anishpentyala)
+- Vansh Jenikumar Barfiwala (vanshbarfiwala-lgtm)
+- Waseem Mushtaq (waseem1302-x)
+- anticipate218
+- SU, Yanyu (TohruSu)
+- youdie006
+- imsurya26
+- Greg Stein (gstein)
+- GreedyC
+- Amal Saidov (amalsaidov)
+- Nash Aschenbath (Aschenbath)
+- Enes Kartal (EnesKartal)
+- Yash Dhankhar (OnlineBunker)
 
 Suggestions and bug reporting:
 

@@ -54,12 +54,19 @@ class BoxList(list):
         return obj
 
     def __init__(self, iterable: Iterable | None = None, box_class: type[box.Box] = box.Box, **box_options):
+        values = iterable
+        if self:
+            values = list(iterable) if iterable is not None else []
+        super().clear()
+        if iterable is not self:
+            self.__dict__.pop("_box_comments", None)
+            self.__dict__.pop("_box_comments_document", None)
         self.box_options = box_options
         self.box_options["box_class"] = box_class
         self.box_org_ref = iterable
         # 2026-10-10: Iteration does not require a truth value.
         if iterable is not None:
-            for x in iterable:
+            for x in values:
                 list.append(self, self._convert(x))
             if isinstance(iterable, BoxList) and iterable is not self:
                 iterable._comment_copy_to(self)
@@ -403,10 +410,13 @@ class BoxList(list):
     def __str__(self):
         return str(self.to_list())
 
-    def __copy__(self):
+    def copy(self):
         out = self.__class__((x for x in self), **self.box_options)
         self._comment_copy_to(out)
         return out
+
+    def __copy__(self):
+        return self.copy()
 
     def __deepcopy__(self, memo=None):
         out = self.__class__(**{**self.box_options, "frozen_box": False})
@@ -817,5 +827,12 @@ class BoxList(list):
         filename: str | PathLike | None = None,
         encoding: str = "utf-8",
         errors: str = "strict",
+        **kwargs,
     ):
-        return cls(_from_csv(csv_string=csv_string, filename=filename, encoding=encoding, errors=errors))
+        box_args = {}
+        for arg in list(kwargs.keys()):
+            if arg in BOX_PARAMETERS:
+                box_args[arg] = kwargs.pop(arg)
+
+        data = _from_csv(csv_string=csv_string, filename=filename, encoding=encoding, errors=errors, **kwargs)
+        return cls(data, **box_args)
