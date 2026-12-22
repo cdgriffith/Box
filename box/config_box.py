@@ -267,12 +267,9 @@ class ConfigBox(Box):
         :param default: value to return if item does not exist
         :return: approximated bool of value
         """
-        try:
-            item = self.__getattr__(item)
-        except AttributeError as err:
-            if default is not None:
-                return default
-            raise err
+        if default is not None and item not in self:
+            return default
+        item = self.__getattr__(item)
 
         if isinstance(item, (bool, int)):
             return bool(item)
@@ -291,12 +288,9 @@ class ConfigBox(Box):
         :param default: value to return if item does not exist
         :return: int of value
         """
-        try:
-            item = self.__getattr__(item)
-        except AttributeError as err:
-            if default is not None:
-                return default
-            raise err
+        if default is not None and item not in self:
+            return default
+        item = self.__getattr__(item)
         return int(item)
 
     def float(self, item, default=None):
@@ -307,12 +301,9 @@ class ConfigBox(Box):
         :param default: value to return if item does not exist
         :return: float of value
         """
-        try:
-            item = self.__getattr__(item)
-        except AttributeError as err:
-            if default is not None:
-                return default
-            raise err
+        if default is not None and item not in self:
+            return default
+        item = self.__getattr__(item)
         return float(item)
 
     def list(self, item, default=None, spliter: str = ",", strip=True, mod=None):
@@ -326,12 +317,9 @@ class ConfigBox(Box):
         :param strip: clean the list with the `strip`
         :return: list of items
         """
-        try:
-            item = self.__getattr__(item)
-        except AttributeError as err:
-            if default is not None:
-                return default
-            raise err
+        if default is not None and item not in self:
+            return default
+        item = self.__getattr__(item)
         if strip:
             item = item.lstrip("[").rstrip("]")
         out = [x.strip() if strip else x for x in item.split(spliter)]
