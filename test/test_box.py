@@ -2469,3 +2469,15 @@ class TestRuamelScalarConversion:
         monkeypatch.setattr(cv, "ruamel_available", False)
         bx = Box.from_yaml("a: 1.10\nb: true\n")
         assert bx.to_dict() == {"a": 1.1, "b": True}
+
+
+def test_intact_types_are_kept_for_get_and_setdefault_defaults():
+    for value in ({"key": 1}, [1]):
+        bx = Box(box_intact_types=(dict, list))
+        assert bx.get("missing", value) is value
+        assert bx.setdefault("missing", value) is value
+
+    # Without the option the defaults are still converted.
+    plain = Box()
+    assert isinstance(plain.get("missing", {"key": 1}), Box)
+    assert isinstance(plain.setdefault("missing", {"key": 1}), Box)
