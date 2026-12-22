@@ -39,6 +39,21 @@ class TestConfigBox:
         assert cns.bb.list("Waaaa", [1]) == [1]
         assert repr(cns).startswith("ConfigBox(")
 
+    def test_typed_accessors_use_the_default_when_default_box_is_on(self):
+        c = ConfigBox({"name": "x", "port": "8080"}, default_box=True)
+
+        assert c.bool("debug", True) is True
+        assert c.int("missing_port", 8080) == 8080
+        assert c.float("rate", 1.5) == 1.5
+        assert c.list("items", [1, 2]) == [1, 2]
+        assert c.getboolean("debug", True) is True
+        assert c.getint("missing_port", 8080) == 8080
+        assert c.getfloat("rate", 1.5) == 1.5
+
+        # A present key is still converted, and item access still returns the empty box.
+        assert c.int("port") == 8080
+        assert isinstance(c["other_missing"], ConfigBox)
+
     def test_dir(self):
         b = ConfigBox(test_dict)
 
