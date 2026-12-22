@@ -9,6 +9,7 @@ Unreleased
 * Changing the type stubs: `box_dots_exclude` accepts a compiled `re.Pattern`, `BoxList(iterable=None)` is allowed, and `toml_decode_error` is typed as the TOMLDecodeError class, all matching the runtime
 * Changing release builds to skip the uv cache
 * Fixing BoxList.from_csv raising csv.Error on a CSV string that uses carriage returns (\r) as record separators, while the same data from a file worked. CSV strings are now read with newline="" like files, so \r, \n and \r\n record endings all work and line breaks inside quoted fields are kept as is (thanks to Mayank Dhingra)
+* Fixing YAML loading so an empty sequence round-trips as a BoxList. Box.from_yaml and BoxList.from_yaml now reject empty containers of the wrong type and scalar roots such as false and 0.
 
 Version 8.1.0
 -------------
