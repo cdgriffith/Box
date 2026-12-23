@@ -74,6 +74,7 @@ Code contributions:
 - Nash Aschenbath (Aschenbath)
 - Enes Kartal (EnesKartal)
 - Yash Dhankhar (OnlineBunker)
+- AdamT77
 
 Suggestions and bug reporting:
 

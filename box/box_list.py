@@ -15,6 +15,9 @@ from typing import Any
 
 import box
 from box import comments as _comments
+
+# The private helpers are left out of the shipped .pyi stubs, which type checkers read instead of this source
+from box.box import _dotted_list_keys  # ty: ignore[missing-module-member]
 from box.converters import (
     BOX_PARAMETERS,
     _from_csv,
@@ -389,20 +392,7 @@ class BoxList(list):
         _comments.del_comment(self, key)
 
     def _dotted_helper(self) -> list[str]:
-        keys = []
-        for idx, item in enumerate(self):
-            added = False
-            if isinstance(item, box.Box):
-                for key in item.keys(dotted=True):
-                    keys.append(f"[{idx}].{key}")
-                    added = True
-            elif isinstance(item, BoxList):
-                for key in item._dotted_helper():
-                    keys.append(f"[{idx}]{key}")
-                    added = True
-            if not added:
-                keys.append(f"[{idx}]")
-        return keys
+        return _dotted_list_keys(self)
 
     def __repr__(self):
         return f"{self.__class__.__name__}({self.to_list()})"

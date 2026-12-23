@@ -9,6 +9,7 @@ Unreleased
 * Changing the type stubs: `box_dots_exclude` accepts a compiled `re.Pattern`, `BoxList(iterable=None)` is allowed, and `toml_decode_error` is typed as the TOMLDecodeError class, all matching the runtime
 * Changing release builds to skip the uv cache
 * Fixing BoxList.from_csv raising csv.Error on a CSV string that uses carriage returns (\r) as record separators, while the same data from a file worked. CSV strings are now read with newline="" like files, so \r, \n and \r\n record endings all work and line breaks inside quoted fields are kept as is (thanks to Mayank Dhingra)
+* Fixing keys(dotted=True) and items(dotted=True) not listing the paths inside a frozen Box's lists: Box({"a": [{"x": 1}]}, box_dots=True, frozen_box=True).keys(dotted=True) now gives ["a[0].x"] like a Box that is not frozen, previously ["a"]. Tuples converted by modify_tuples_box are listed the same way (thanks to AdamT77)
 
 Version 8.1.0
 -------------
