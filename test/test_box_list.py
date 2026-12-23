@@ -409,6 +409,15 @@ class TestBoxList:
         assert file.read_text().startswith("Number,Name,Country\n1,Chris,US")
         assert data.to_csv().endswith("2,Sam,US\r\n3,Jess,US\r\n4,Frank,UK\r\n5,Demo,CA\r\n")
 
+    def test_to_csv_uses_first_row_column_order(self):
+        rows = BoxList([{"name": "Ada", "id": 1}, {"id": 2, "name": "Lin"}])
+        assert rows.to_csv().splitlines() == ["name,id", "Ada,1", "Lin,2"]
+
+    @pytest.mark.parametrize("row", [{"id": 2}, {"name": "Lin", "id": 2, "age": 30}, {"name": "Lin", "age": 30}])
+    def test_to_csv_rejects_different_columns(self, row):
+        with pytest.raises(BoxError, match="same dictionary structure"):
+            BoxList([{"name": "Ada", "id": 1}, row]).to_csv()
+
     def test_from_csv(self):
         bl = BoxList.from_csv(filename=Path(test_root, "data", "csv_file.csv"))
         assert bl[1].Name == "Sam"

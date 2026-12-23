@@ -394,8 +394,9 @@ def _to_csv(
     box_list, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict", **kwargs
 ):
     csv_column_names = list(box_list[0].keys())
+    columns = set(csv_column_names)
     for row in box_list:
-        if list(row.keys()) != csv_column_names:
+        if set(row.keys()) != columns:
             raise BoxError("BoxList must contain the same dictionary structure for every item to convert to csv")
 
     out_data: IO[str]
