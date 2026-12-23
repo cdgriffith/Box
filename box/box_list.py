@@ -92,6 +92,10 @@ class BoxList(list):
                 else:
                     raise BoxTypeError(f"Cannot numpy-style indexing on {type(result).__name__}.")
             return result
+        if isinstance(item, slice):
+            out = self.__class__((x for x in list.__getitem__(self, item)), **self.box_options)
+            self._comment_slice_get(item, out)
+            return out
         return super().__getitem__(item)
 
     def __delitem__(self, key):
@@ -323,6 +327,20 @@ class BoxList(list):
             return k + shift if k >= stop else None  # replaced items are new, they start without a comment
 
         self._comment_reindex(mapping)
+
+    def _comment_slice_get(self, key, out):
+        """Copy the selected items' comments, renumbered from zero, and the document comments onto `out`."""
+        store = self.__dict__.get("_box_comments")
+        if store:
+            target = None
+            for new_index, old_index in enumerate(range(*key.indices(len(self)))):
+                if old_index in store:
+                    if target is None:
+                        target = out._comment_store()
+                    target[new_index] = copy.deepcopy(store[old_index])
+        document = self.__dict__.get("_box_comments_document")
+        if document:
+            out._comment_document().update(copy.deepcopy(document))
 
     def _comment_repeat(self, out, count, length, first=0):
         """Copy the comments of the first `length` items to repetitions `first`..`count` of them in `out`."""
