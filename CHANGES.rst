@@ -8,6 +8,7 @@ Unreleased
 * Changing #388 the tests workflow to pin the coverage job's actions to commit SHAs, use a read-only token, not persist checkout credentials, and drop the unused GITHUB_TOKEN from the test step (thanks to rahul05ranjan)
 * Changing the type stubs: `box_dots_exclude` accepts a compiled `re.Pattern`, `BoxList(iterable=None)` is allowed, and `toml_decode_error` is typed as the TOMLDecodeError class, all matching the runtime
 * Changing release builds to skip the uv cache
+* Fixing BoxList slicing returning a plain list, losing its box_options (box_dots, frozen_box) and its item comments, while copy(), + and * already kept them. A slice of a BoxList is now a BoxList with the same options and the comments of the items it selects, and, unlike a slice of a Box, it keeps the document comments
 * Fixing BoxList.from_csv raising csv.Error on a CSV string that uses carriage returns (\r) as record separators, while the same data from a file worked. CSV strings are now read with newline="" like files, so \r, \n and \r\n record endings all work and line breaks inside quoted fields are kept as is (thanks to Mayank Dhingra)
 
 Version 8.1.0
