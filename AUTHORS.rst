@@ -75,6 +75,7 @@ Code contributions:
 - Enes Kartal (EnesKartal)
 - Yash Dhankhar (OnlineBunker)
 - SHANN (SHANNWD)
+- Marco (marco8154)
 
 Suggestions and bug reporting:
 
