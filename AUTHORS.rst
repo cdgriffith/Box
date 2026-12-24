@@ -83,6 +83,7 @@ Code contributions:
 - longint2
 - Gambit-Checkmate
 - bulbshalb23
+- Ray Tian (Jelly-RayTian)
 
 Suggestions and bug reporting:
 

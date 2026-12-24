@@ -393,9 +393,20 @@ def _from_toon(
 def _to_csv(
     box_list, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict", **kwargs
 ):
-    csv_column_names = list(box_list[0].keys())
+    if not box_list:
+        raise BoxError("BoxList must contain at least one dictionary to convert to csv")
+    try:
+        csv_column_names = list(box_list[0].keys())
+    except AttributeError:
+        raise BoxError("BoxList must contain the same dictionary structure for every item to convert to csv") from None
     for row in box_list:
-        if list(row.keys()) != csv_column_names:
+        try:
+            row_keys = list(row.keys())
+        except AttributeError:
+            raise BoxError(
+                "BoxList must contain the same dictionary structure for every item to convert to csv"
+            ) from None
+        if row_keys != csv_column_names:
             raise BoxError("BoxList must contain the same dictionary structure for every item to convert to csv")
 
     out_data: IO[str]
@@ -424,7 +435,9 @@ def _from_csv(
         with StringIO(csv_string, newline="") as cs:
             reader = csv.DictReader(cs, **kwargs)
             return [row for row in reader]
-    _exists(filename)  # type: ignore
-    with open(filename, "r", encoding=encoding, errors=errors, newline="") as f:  # type: ignore
+    if not filename:
+        raise BoxError("from_csv requires a string or filename")
+    _exists(filename)
+    with open(filename, "r", encoding=encoding, errors=errors, newline="") as f:
         reader = csv.DictReader(f, **kwargs)
         return [row for row in reader]
