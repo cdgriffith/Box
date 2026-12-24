@@ -1,10 +1,15 @@
 Changelog
 
-Version 8.2.1
+Version 8.3.0
 -------------
 
-* Fixing camel_killer_box ignoring the renamed key when a dotted key was written with its original spelling: with box_dots, box["NewKey.x"] = 1 raised BoxKeyError although box["NewKey.x"] could be read, and with default_box it added a second "NewKey" next to "new_key" (thanks to Dipak Chaudhari)
-* Fixing default_box storing the original spelling of a missing key with camel_killer_box, so after box.NewKey.x = 1 box.new_key was still empty. It is now stored as "new_key", also with default_box_create_on_get (thanks to Dipak Chaudhari)
+* Fixing ConfigBox with camel_killer_box losing the comment of a key written in another case, for example box["HOST"] = 1 over a commented "host"
+
+Behavior changes
+
+* Fixing camel_killer_box with box_dots not finding the stored key when writing with its original spelling: box["NewKey.x"] = 1 now changes box.new_key.x, previously it raised BoxKeyError, or added a second "NewKey" key with default_box. update(), merge_update(), setdefault() and the constructor had the same problem (thanks to Dipak Chaudhari)
+* Fixing default_box storing a missing key under its original spelling with camel_killer_box: box.NewKey.x = 1 now gives {"new_key": {"x": 1}}, previously {"NewKey": {"x": 1}} and box.new_key was still empty. The same goes for default_box_create_on_get (thanks to Dipak Chaudhari)
+* Fixing ConfigBox merge_update() and + storing a key in the incoming spelling with camel_killer_box: ConfigBox({"Host": 1}, camel_killer_box=True) + {"HOST": 9} now gives {"host": 9}, previously {"HOST": 9} (thanks to Saiyam Verma)
 
 Version 8.2.0
 -------------

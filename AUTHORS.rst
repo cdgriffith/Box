@@ -88,6 +88,8 @@ Code contributions:
 - Abitamim Bharmal (Abitamim)
 - AdamT77
 - Turkish (TurkishTM)
+- Dipak Chaudhari (dchaudhari7177)
+- Saiyam Verma (Vermasaiyam)
 
 Suggestions and bug reporting:
 
@@ -155,4 +157,3 @@ Suggestions and bug reporting:
 
 - Mrunmayee Daware (Mrun25)
 - Peter Olkhovets (peterolkhov)
-- Dipak Chaudhari (dchaudhari7177)
