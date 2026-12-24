@@ -110,6 +110,13 @@ class ConfigBox(Box):
             # Something besides `key` changed (for example a dotted write), rebuild on next use
             config["__ci_index"] = None
 
+    def _ci_stored(self, key):
+        """The spelling a written `key` ends up with: camel_killer_box stores str keys converted."""
+        config = self._box_config
+        if isinstance(key, str) and config["camel_killer_box"] and not config["camel_killer_box_keep_keys"]:
+            return _camel_killer(key)
+        return key
+
     def _ci_check_frozen(self):
         if (
             self._box_config["frozen_box"]
@@ -135,7 +142,8 @@ class ConfigBox(Box):
         comments = self._box_config.get("__comments")
         moved_comment = bool(comments) and existing in comments
         if moved_comment:
-            comments[key] = comments.pop(existing)  # the comment stays with the key under its new spelling
+            # The comment stays with the key under its new spelling
+            comments[self._ci_stored(key)] = comments.pop(existing)
         value = dict.__getitem__(self, existing)
         len_before = dict.__len__(self)
         dict.__delitem__(self, existing)
@@ -155,7 +163,7 @@ class ConfigBox(Box):
 
         def undo():
             if moved_comment:
-                comments[existing] = comments.pop(key)
+                comments[existing] = comments.pop(self._ci_stored(key))
             restore_len = dict.__len__(self)
             if self._box_config["conversion_box"]:
                 self._box_config["__safe_keys"][self._safe_attr(existing)] = existing
@@ -247,12 +255,8 @@ class ConfigBox(Box):
         else:
             incoming = []
         incoming.extend(k for k in kwargs if k not in ("box_merge_lists", "_force_unfrozen"))
-        # camel_killer_box stores keys converted, so that is the spelling to move to
-        camel_killer = self._box_config["camel_killer_box"] and not self._box_config["camel_killer_box_keep_keys"]
         for k in incoming:
-            if camel_killer and isinstance(k, str):
-                k = _camel_killer(k)
-            self._ci_take_over(k, keep_value=True)
+            self._ci_take_over(self._ci_stored(k), keep_value=True)
         return super().merge_update(*args, **kwargs)
 
     def _flush_pending_parent(self):

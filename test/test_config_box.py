@@ -3,6 +3,8 @@
 
 from typing import Any
 
+import pytest
+
 from box import Box, ConfigBox
 from test.common import test_dict
 
@@ -92,3 +94,26 @@ def test_merge_with_camel_killer_box_stores_the_converted_key():
 
     box.merge_update({"HOST": 9, "MY_KEY": 8})
     assert box.to_dict() == {"host": 9, "my_key": 8}
+
+
+@pytest.mark.parametrize("write", ["merge_update", "update", "__ior__"])
+def test_camel_killer_box_keeps_the_comment_of_a_replaced_key(write):
+    box = ConfigBox({"Host": 1}, camel_killer_box=True)
+    box.set_comment("host", "note")
+
+    getattr(box, write)({"HOST": 9})
+    assert box.to_dict() == {"host": 9}
+    assert box.get_comment("host") == {"eol": "note"}
+
+    box["HOST"] = 10
+    assert box.get_comment("host") == {"eol": "note"}
+
+
+def test_camel_killer_box_rejected_value_keeps_the_comment():
+    box = ConfigBox({"Port": 1}, camel_killer_box=True, box_recast={"PORT": int})
+    box.set_comment("port", "note")
+
+    with pytest.raises(ValueError):
+        box["PORT"] = "x"
+    assert box.to_dict() == {"port": 1}
+    assert box.get_comment("port") == {"eol": "note"}
