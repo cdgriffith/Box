@@ -108,8 +108,10 @@ class BoxList(list):
         if isinstance(item, slice):
             # A slice shares its items with the list, as a list slice does, so build the
             # result without _convert, which would copy every dict and list it is given.
+            # list.extend would call BoxList.extend when compiled with Cython on PyPy.
             out = self.__class__(**self.box_options)
-            list.extend(out, list.__getitem__(self, item))
+            for x in list.__getitem__(self, item):
+                list.append(out, x)
             self._comment_slice_get(item, out)
             return out
         return super().__getitem__(item)
