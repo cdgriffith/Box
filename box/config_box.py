@@ -111,7 +111,11 @@ class ConfigBox(Box):
             config["__ci_index"] = None
 
     def _ci_check_frozen(self):
-        if self._box_config["frozen_box"] and self._box_config["__created"]:
+        if (
+            self._box_config["frozen_box"]
+            and self._box_config["__created"]
+            and not self._box_config.get("__force_unfrozen")
+        ):
             raise BoxError("Box is frozen")
 
     def _ci_take_over(self, key, keep_value=False):
@@ -202,7 +206,7 @@ class ConfigBox(Box):
         self._ci_after_write(key, len_before, was_present)
 
     def update(self, *args, **kwargs):
-        if self._box_config["frozen_box"]:
+        if self._box_config["frozen_box"] and not self._box_config.get("__force_unfrozen"):
             raise BoxError("Box is frozen")
         if len(args) > 1:
             raise BoxTypeError(f"update expected at most 1 argument, got {len(args)}")
@@ -262,6 +266,25 @@ class ConfigBox(Box):
     def __dir__(self) -> builtins.list[str]:
         return super().__dir__() + ["bool", "int", "float", "list", "getboolean", "getfloat", "getint"]
 
+    def _transform_value(self, item, default):
+        """
+        Return the value of `item` for the bool, int, float and list methods.
+
+        Without a default this is attribute access. With one, `item` is looked up like attribute access
+        but without the default_box fallback, so a missing key raises and the caller returns the default
+        rather than an empty box (#392).
+        """
+        if default is None:
+            return self.__getattr__(item)
+        try:
+            return self.__getitem__(item, _ignore_default=True)
+        except KeyError:
+            if self._box_config["conversion_box"] and isinstance(item, str):
+                safe_key = self._safe_attr(item)
+                if safe_key in self._box_config["__safe_keys"]:
+                    return self.__getitem__(self._box_config["__safe_keys"][safe_key], _ignore_default=True)
+            raise
+
     def bool(self, item, default=None):
         """
         Return value of key as a boolean
@@ -271,7 +294,7 @@ class ConfigBox(Box):
         :return: approximated bool of value
         """
         try:
-            item = self.__getattr__(item)
+            item = self._transform_value(item, default)
         except AttributeError as err:
             if default is not None:
                 return default
@@ -295,7 +318,7 @@ class ConfigBox(Box):
         :return: int of value
         """
         try:
-            item = self.__getattr__(item)
+            item = self._transform_value(item, default)
         except AttributeError as err:
             if default is not None:
                 return default
@@ -311,7 +334,7 @@ class ConfigBox(Box):
         :return: float of value
         """
         try:
-            item = self.__getattr__(item)
+            item = self._transform_value(item, default)
         except AttributeError as err:
             if default is not None:
                 return default
@@ -330,7 +353,7 @@ class ConfigBox(Box):
         :return: list of items
         """
         try:
-            item = self.__getattr__(item)
+            item = self._transform_value(item, default)
         except AttributeError as err:
             if default is not None:
                 return default

@@ -435,6 +435,21 @@ class TestCommentTextIsNeverYaml:
         with pytest.raises(BoxValueError, match="control characters"):
             Box(a=1).set_comment("a", f"x{char}y", position="before")
 
+    @pytest.mark.parametrize("char", ["\x80", "\x84", "\x86", "\x9b", "\x9f", "\ud800", "\udfff", "\ufffe", "\uffff"])
+    @pytest.mark.parametrize("key, position", [("a", "eol"), ("a", "before"), (None, "start"), (None, "end")])
+    def test_characters_yaml_does_not_allow_are_rejected(self, char, key, position):
+        # Written into a comment they made to_yaml produce YAML that can't be loaded again
+        bx = Box(a=1)
+        with pytest.raises(BoxValueError, match="control characters"):
+            bx.set_comment(key, f"x{char}y", position=position)
+        assert bx.get_comment(key) is None
+
+    @pytest.mark.parametrize("char", ["\xa0", "\u3000", "\ufeff", "\ufffd", "\U0001f600"])
+    def test_printable_unicode_is_fine(self, char):
+        bx = Box(a=1)
+        bx.set_comment("a", f"x{char}y")
+        assert Box.from_yaml(bx.to_yaml()).get_comment("a") == {"eol": f"x{char}y"}
+
     def test_tabs_are_fine(self):
         bx = Box(a=1)
         bx.set_comment("a", "x\ty")
@@ -473,3 +488,68 @@ def test_inplace_repetition_keeps_comments_on_false_valued_subclass():
     values.set_comment(0, "explanation")
     values *= 1
     assert values.get_comment(0) == {"eol": "explanation"}
+
+
+@pytest.mark.parametrize("delete", [False, True])
+@pytest.mark.parametrize("bounds", [(1, 3, None), (3, None, -2), (2, 2, 1)])
+def test_slice_mutation_with_comments_evaluates_bounds_once(delete, bounds):
+    events = []
+
+    class Index:
+        def __init__(self, name, value):
+            self.name, self.value = name, value
+            self.called = False
+
+        def __index__(self):
+            if self.called:
+                raise RuntimeError("index evaluated twice")
+            self.called = True
+            events.append(self.name)
+            return self.value
+
+    values = BoxList(["a", "b", "c", "d"])
+    for i, value in enumerate(values):
+        values.set_comment(i, value)
+    selection = slice(
+        *(Index(name, value) if value is not None else None for name, value in zip(("start", "stop", "step"), bounds))
+    )
+    plain_selection = slice(*bounds)
+    expected = list(values)
+    if delete:
+        del expected[plain_selection]
+        del values[selection]
+    else:
+        replacement = ["new"] * len(expected[plain_selection])
+        expected[plain_selection] = replacement
+        values[selection] = replacement
+    assert values == expected
+    assert events == [
+        name for name, value in zip(("step", "start", "stop"), (bounds[2], bounds[0], bounds[1])) if value is not None
+    ]
+    for i, value in enumerate(values):
+        assert values.get_comment(i) == (None if value == "new" else {"eol": value})
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_slice_mutation_with_comments_rejects_zero_step_before_bounds(delete):
+    evaluated = []
+
+    class Index:
+        def __init__(self, name, value):
+            self.name, self.value = name, value
+
+        def __index__(self):
+            evaluated.append(self.name)
+            return self.value
+
+    values = BoxList(["a", "b", "c"])
+    values.set_comment(0, "keep")
+    selection = slice(Index("start", 0), Index("stop", 2), Index("step", 0))
+    with pytest.raises(ValueError, match="slice step cannot be zero"):
+        if delete:
+            del values[selection]
+        else:
+            values[selection] = ["x"]
+    assert evaluated == ["step"]
+    assert values == ["a", "b", "c"]
+    assert values.get_comment(0) == {"eol": "keep"}
