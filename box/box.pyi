@@ -1,3 +1,4 @@
+import re
 from collections.abc import Generator, Mapping
 from os import PathLike
 from typing import Any, Literal, Self
@@ -24,7 +25,7 @@ class Box(dict):
         box_intact_types: tuple | list = ...,
         box_recast: dict | None = ...,
         box_dots: bool = ...,
-        box_dots_exclude: str | None = ...,
+        box_dots_exclude: str | re.Pattern[str] | None = ...,
         box_class: dict | type[Box] | None = ...,
         box_namespace: tuple[str, ...] | Literal[False] = ...,
         **kwargs: Any,
@@ -46,7 +47,7 @@ class Box(dict):
         box_intact_types: tuple | list = ...,
         box_recast: dict | None = ...,
         box_dots: bool = ...,
-        box_dots_exclude: str | None = ...,
+        box_dots_exclude: str | re.Pattern[str] | None = ...,
         box_class: dict | type[Box] | None = ...,
         box_namespace: tuple[str, ...] | Literal[False] = ...,
         **kwargs: Any,
@@ -56,7 +57,7 @@ class Box(dict):
     def __iadd__(self, other: Mapping[Any, Any]): ...
     def __or__(self, other: Mapping[Any, Any]): ...
     def __ror__(self, other: Mapping[Any, Any]): ...
-    def __ior__(self, other: Mapping[Any, Any]): ...  # type: ignore[override]
+    def __ior__(self, other: Mapping[Any, Any]): ...  # type: ignore[override]  # ty: ignore[incompatible-method-override]
     def __sub__(self, other: Mapping[Any, Any]): ...
     def __hash__(self): ...
     def __dir__(self) -> list[str]: ...

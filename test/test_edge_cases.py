@@ -390,9 +390,9 @@ class TestConversionBox:
     def test_protected_names_stay_methods_but_work_as_keys(self):
         bx = Box()
         with pytest.raises(BoxKeyError):
-            bx.keys = 1
+            bx.keys = 1  # ty: ignore[invalid-assignment]
         with pytest.raises(BoxKeyError):
-            bx.to_dict = 1
+            bx.to_dict = 1  # ty: ignore[invalid-assignment]
         bx["keys"] = 1
         bx["update"] = 2
         assert bx["keys"] == 1
@@ -418,8 +418,8 @@ class TestConversionBox:
                 return "method"
 
         bx = Described()
-        bx.describe = 1
-        bx.label = 2
+        bx.describe = 1  # ty: ignore[invalid-assignment]
+        bx.label = 2  # ty: ignore[invalid-assignment]
         assert bx.to_dict() == {"describe": 1, "label": 2}
         assert bx.describe() == "method"
 
@@ -506,10 +506,10 @@ class TestFrozen:
     def test_operators_on_frozen_boxes_return_new_frozen_boxes(self):
         frozen = Box({"a": 1, "n": {"x": 1}}, frozen_box=True)
         for result in (frozen + {"b": 2}, frozen | {"b": 2}, {"b": 2} + frozen, {"b": 2} | frozen):
-            assert result._box_config["frozen_box"] is True
+            assert result._box_config["frozen_box"] is True  # ty: ignore[missing-union-attribute]
             assert result["b"] == 2 and result["a"] == 1
             with pytest.raises(BoxError):
-                result.c = 1
+                result.c = 1  # ty: ignore[invalid-assignment]
         assert (frozen - {"a": 1})._box_config["frozen_box"] is True
         assert frozen == {"a": 1, "n": {"x": 1}}
         mutable = Box(m=1) + frozen
@@ -598,24 +598,24 @@ class TestOperators:
         assert bx - Box() == bx
         assert bx - bx == {}
         with pytest.raises(BoxError):
-            bx - [("a", 1)]
+            bx - [("a", 1)]  # ty: ignore[unsupported-operator]
         assert bx == {"a": {"x": 1, "y": 2}, "b": 1, "c": {"z": 1}}
 
     def test_non_mappings_are_rejected_with_type_error(self):
         bx = Box(a=1)
         for other in ([("b", 1)], "text", 5, None, (("b", 1),)):
             with pytest.raises(BoxTypeError):
-                bx + other
+                bx + other  # ty: ignore[unsupported-operator]
             with pytest.raises(BoxTypeError):
-                other + bx
+                other + bx  # ty: ignore[unsupported-operator]
             with pytest.raises(BoxTypeError):
-                bx | other
+                bx | other  # ty: ignore[unsupported-operator]
             with pytest.raises(BoxTypeError):
-                other | bx
+                other | bx  # ty: ignore[unsupported-operator]
             with pytest.raises(BoxTypeError):
-                bx.__iadd__(other)
+                bx.__iadd__(other)  # ty: ignore[invalid-argument-type]
             with pytest.raises(BoxTypeError):
-                bx.__ior__(other)
+                bx.__ior__(other)  # ty: ignore[invalid-argument-type]
         assert bx == {"a": 1}
 
     def test_inplace_operators_keep_identity_and_class(self):
@@ -754,7 +754,7 @@ class TestConverters:
         loaded = box_from_file(upper, box_dots=True, frozen_box=True)
         assert loaded["a.b"] == 1
         with pytest.raises(BoxError):
-            loaded.c = 1
+            loaded.c = 1  # ty: ignore[invalid-assignment]
         assert isinstance(box_from_file(self._write(tmp_path / "l.json", '[1, {"a": 2}]')), BoxList)
         assert box_from_file(str(upper)) == {"a": {"b": 1}}
 

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from box.box import Box, _camel_killer, _get_property_func, _parse_box_dots
-from box.box_list import BoxList, _list_pos_re
+# The private helpers are left out of the shipped .pyi stubs, which type checkers read instead of this source
+from box.box import Box, _camel_killer, _get_property_func, _parse_box_dots  # ty: ignore[missing-module-member]
+from box.box_list import BoxList, _list_pos_re  # ty: ignore[missing-module-member]
 from box.config_box import ConfigBox
 from box.exceptions import BoxKeyError
 

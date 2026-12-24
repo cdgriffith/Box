@@ -186,7 +186,7 @@ class TestBoxList:
             {"default_box": True},
             {"box_intact_types": (dict,)},
         ):
-            bl = BoxList([{"a": 1}], **options)
+            bl = BoxList([{"a": 1}], **options)  # ty: ignore[invalid-argument-type]
             key = list(options)[0]
             assert copy.copy(bl).box_options.get(key) == options[key]
             assert copy.deepcopy(bl).box_options.get(key) == options[key]
@@ -369,19 +369,19 @@ class TestBoxList:
 
     def test_box_list_to_toml(self):
         bl = BoxList([{"item": 1, "CamelBad": 2}])
-        assert toml_read_library.loads(bl.to_toml(key_name="test"))["test"][0]["item"] == 1
+        assert toml_read_library.loads(bl.to_toml(key_name="test"))["test"][0]["item"] == 1  # ty: ignore[missing-union-attribute]
         with pytest.raises(BoxError):
             BoxList.from_toml("[[test]]\nitem = 1\nCamelBad = 2\n\n", key_name="does not exist")
 
     def test_box_list_from_tml(self):
         alist = [{"item": 1}, {"CamelBad": 2}]
-        toml_list = toml_write_library.dumps({"key": alist})
+        toml_list = toml_write_library.dumps({"key": alist})  # ty: ignore[missing-union-attribute]
         bl = BoxList.from_toml(toml_string=toml_list, key_name="key", camel_killer_box=True)
         assert bl[0].item == 1
         assert bl[1].camel_bad == 2
 
         with pytest.raises(BoxError):
-            BoxList.from_toml(toml_write_library.dumps({"a": 2}), "a")
+            BoxList.from_toml(toml_write_library.dumps({"a": 2}), "a")  # ty: ignore[missing-union-attribute]
 
         with pytest.raises(BoxError):
             BoxList.from_toml(toml_list, "bad_key")
@@ -847,7 +847,7 @@ class TestBoxListOperators:
 
     def test_add_non_list_raises(self):
         with pytest.raises(BoxTypeError):
-            BoxList() + 5
+            BoxList() + 5  # ty: ignore[unsupported-operator]
 
     def test_mul_keeps_boxlist(self):
         bl = BoxList([{"a": 1}], box_dots=True)
@@ -869,7 +869,7 @@ class TestBoxListOperators:
 
     def test_mul_non_int_raises(self):
         with pytest.raises(BoxTypeError):
-            BoxList() * "x"
+            BoxList() * "x"  # ty: ignore[unsupported-operator]
 
     def test_frozen_add_result_is_frozen(self):
         frozen = BoxList([{"a": 1}], frozen_box=True)
