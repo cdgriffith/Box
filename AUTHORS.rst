@@ -5,7 +5,6 @@ reporting, all input is greatly appreciated!
 
 Code contributions:
 
-- Pratyush Deo Singh (pratyushdeosingh)
 - Mayank Dhingra (mayankdhingra02)
 - Alexandre Bertho (alexbertho)
 - parijat1222q
@@ -75,6 +74,10 @@ Code contributions:
 - Nash Aschenbath (Aschenbath)
 - Enes Kartal (EnesKartal)
 - Yash Dhankhar (OnlineBunker)
+- SHANN (SHANNWD)
+- Marco (marco8154)
+- Allyson Santos (allyxzs)
+- Pratyush Deo Singh (pratyushdeosingh)
 
 Suggestions and bug reporting:
 

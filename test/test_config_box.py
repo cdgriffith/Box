@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
+from typing import Any
+
 from box import Box, ConfigBox
 from test.common import test_dict
 
@@ -51,12 +53,13 @@ class TestConfigBox:
 
     def test_transform_defaults_with_default_box(self):
         # #392 an explicit default wins over default_box for a missing key
-        for options in (
+        option_sets: list[dict[str, Any]] = [
             {"default_box": True},
             {"default_box": True, "default_box_attr": None},
             {"default_box": True, "default_box_create_on_get": True},
             {"default_box": True, "conversion_box": False},
-        ):
+        ]
+        for options in option_sets:
             cns = ConfigBox({"name": "x"}, **options)
             assert cns.bool("debug", True) is True
             assert cns.int("port", 8080) == 8080

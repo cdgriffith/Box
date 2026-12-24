@@ -26,14 +26,14 @@ class TestReflectedOperatorsKeepOptions:
     def test_frozen_right_side(self):
         right = Box({"b": 2}, frozen_box=True)
         for result in ({"a": 1} | right, {"a": 1} + right):
-            assert result.to_dict() == {"a": 1, "b": 2}
+            assert result.to_dict() == {"a": 1, "b": 2}  # ty: ignore[missing-union-attribute]
             with pytest.raises(BoxError):
-                result.c = 3
+                result.c = 3  # ty: ignore[invalid-assignment]
         assert right.to_dict() == {"b": 2}
 
     def test_order_rules_unchanged(self):
         right = Box({"a": 2, "b": 2}, box_dots=True)
-        assert ({"a": 1} | right).to_dict() == {"a": 2, "b": 2}
+        assert ({"a": 1} | right).to_dict() == {"a": 2, "b": 2}  # ty: ignore[missing-union-attribute]
         assert ({"a": 1} + right).to_dict() == {"a": 2, "b": 2}
         assert (right | {"a": 1}).to_dict() == {"a": 1, "b": 2}
 

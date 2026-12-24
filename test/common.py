@@ -2,13 +2,14 @@
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 PY3 = sys.version_info >= (3, 0)
 
 test_root = os.path.abspath(os.path.dirname(__file__))
 tmp_dir = Path(test_root, "tmp")
 
-test_dict = {
+test_dict: dict[str, Any] = {
     "key1": "value1",
     "not$allowed": "fine_value",
     "BigCamel": "hi",
@@ -16,7 +17,7 @@ test_dict = {
     "Key 2": {"Key 3": "Value 3", "Key4": {"Key5": "Value5"}},
 }
 
-extended_test_dict = {
+extended_test_dict: dict[Any, Any] = {
     3: "howdy",
     "not": "true",
     (3, 4): "test",
@@ -26,7 +27,7 @@ extended_test_dict = {
     False: "tree",
     "tuples_galore": ({"item": 3}, ({"item": 4}, 5)),
 }
-extended_test_dict.update(test_dict)  # type: ignore
+extended_test_dict.update(test_dict)
 
 data_json_file = os.path.join(test_root, "data", "json_file.json")
 data_yaml_file = os.path.join(test_root, "data", "yaml_file.yaml")
@@ -74,8 +75,8 @@ class ClassExample(object):
         self.b = 2
 
 
-python_example_objects = (
-    None,  # type: ignore
+python_example_objects: tuple[Any, ...] = (
+    None,
     True,
     False,
     1,
@@ -87,4 +88,4 @@ python_example_objects = (
     lambda x: x**2,
     function_example,
     ClassExample(),
-)  # type: ignore
+)
