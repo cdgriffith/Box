@@ -286,11 +286,48 @@ class TestBoxDots:
         with pytest.raises(BoxError):
             Box({"a": 1}).keys(dotted=True)
 
+    def test_keys_dotted_go_through_frozen_lists(self):
+        data = {"a": {"b": 1, "c": [1, {"d": 2}, [3, {"f": 4}], []]}, "e": [], "g": (5, {"h": 6})}
+        thawed = Box(data, box_dots=True)
+        frozen = Box(data, box_dots=True, frozen_box=True)
+        keys = frozen.keys(dotted=True)
+        assert keys == ["a.b", "a.c[0]", "a.c[1].d", "a.c[2][0]", "a.c[2][1].f", "a.c[3]", "e", "g"]
+        assert keys == thawed.keys(dotted=True)
+        for key in keys:
+            assert key in frozen, key
+        assert dict(frozen.items(dotted=True)) == {
+            "a.b": 1,
+            "a.c[0]": 1,
+            "a.c[1].d": 2,
+            "a.c[2][0]": 3,
+            "a.c[2][1].f": 4,
+            "a.c[3]": (),
+            "e": (),
+            "g": (5, {"h": 6}),
+        }
+
+    def test_keys_dotted_go_through_modified_tuples(self):
+        bx = Box({"a": (1, {"b": 2}, (3,))}, box_dots=True, modify_tuples_box=True)
+        assert dict(bx.items(dotted=True)) == {"a[0]": 1, "a[1].b": 2, "a[2][0]": 3}
+
+    def test_keys_dotted_go_through_a_frozen_list_in_a_box_list(self):
+        frozen = Box({"a": [{"b": 1}]}, box_dots=True, frozen_box=True)
+        bx = Box({"l": [frozen.a]}, box_dots=True)
+        assert dict(bx.items(dotted=True)) == {"l[0][0].b": 1}
+
     def test_contains_agrees_with_dotted_lookup_through_lists(self):
         bx = Box({"a": [{"x": 1}], "b": {"c": 1}}, box_dots=True)
         for key in bx.keys(dotted=True):
             assert bx[key] is not None
             assert key in bx, key
+
+    @pytest.mark.parametrize("value", [None, 42])
+    def test_dotted_lookup_past_scalar_list_item(self, value):
+        bx = Box({"a": [value, {"x": 1}]}, box_dots=True)
+        assert "a[0]" in bx
+        assert "a[0].x" not in bx
+        assert bx.get("a[0].x", "missing") == "missing"
+        assert bx.get("a[1].x") == 1
 
     def test_get_agrees_with_getitem_for_list_paths(self):
         bx = Box({"a": [{"x": 1}]}, box_dots=True)

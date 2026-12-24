@@ -109,6 +109,9 @@ class _BoxTuple(tuple):
             return value[children]
         return tuple.__getitem__(self, item)
 
+    def _dotted_helper(self):
+        return _dotted_list_keys(self)
+
     def _comment_store(self, create: bool = True) -> Any:
         store = self.__dict__.get("_box_comments")
         if store is None and create:
@@ -220,6 +223,24 @@ def _get_dot_paths(bx, current=""):
                 yield from handle_dicts(value, f"{paths}[{i}]")
 
     yield from handle_dicts(bx, current)
+
+
+def _dotted_list_keys(items):
+    """The box_dots path of every value in a BoxList or _BoxTuple, relative to it, such as ``"[0].key"``"""
+    keys = []
+    for idx, item in enumerate(items):
+        added = False
+        if isinstance(item, Box):
+            for key in item.keys(dotted=True):
+                keys.append(f"[{idx}].{key}")
+                added = True
+        elif isinstance(item, (box.BoxList, _BoxTuple)):
+            for key in item._dotted_helper():
+                keys.append(f"[{idx}]{key}")
+                added = True
+        if not added:
+            keys.append(f"[{idx}]")
+    return keys
 
 
 def _get_box_config():
@@ -450,20 +471,31 @@ class Box(dict):
     def __or__(self, other: Mapping[Any, Any]):
         if not isinstance(other, dict):
             raise BoxTypeError("Box can only merge two boxes or a box and a dictionary.")
-        new_box = self.copy()
-        new_box._box_config["frozen_box"] = False
-        new_box.update(other)  # type: ignore[attr-defined]
-        new_box._box_config["frozen_box"] = self._box_config["frozen_box"]
-        return new_box
+        return self.copy().__union_update(other)
 
     def __ror__(self, other: Mapping[Any, Any]):
         if not isinstance(other, dict):
             raise BoxTypeError("Box can only merge two boxes or a box and a dictionary.")
-        new_box = other.copy() if isinstance(other, Box) else self.__new_from_plain(other)
-        new_box._box_config["frozen_box"] = False  # type: ignore[attr-defined]
-        new_box.update(self)  # type: ignore[attr-defined]
-        new_box._box_config["frozen_box"] = self._box_config["frozen_box"]  # type: ignore[attr-defined]
-        return new_box
+        frozen = self._box_config["frozen_box"]
+        if not isinstance(other, Box):
+            new_box = self.__new_from_plain(other, frozen=frozen)
+        elif other._box_config["frozen_box"] == frozen:
+            new_box = other.copy()
+        else:
+            new_box = other.__copy_with_frozen(frozen)
+        return new_box.__union_update(self)
+
+    def __union_update(self, other: Mapping[Any, Any]):
+        # Let the new box accept writes without constructing mutable children.
+        if self._box_config["frozen_box"]:
+            self._box_config["__force_unfrozen"] = True
+            try:
+                self.update(other)
+            finally:
+                self._box_config.pop("__force_unfrozen", None)
+        else:
+            self.update(other)
+        return self
 
     def __ior__(self, other: Mapping[Any, Any]):  # type: ignore[override]  # ty: ignore[incompatible-method-override]
         if not isinstance(other, dict):
@@ -519,16 +551,26 @@ class Box(dict):
 
     def __contains__(self, item):
         in_me = super().__contains__(item)
-        if not self._box_config["box_dots"] or not isinstance(item, str):
-            return in_me
         if in_me:
             return True
+        if not isinstance(item, str):
+            return False
+        # camel_killer_box renames keys on the way in, and __getitem__ maps the
+        # original spelling back, so membership must accept it too. get(),
+        # pop() and setdefault() all test membership first.
+        if self.__camel_destructive() and super().__contains__(_camel_killer(item)):
+            return True
+        if not self._box_config["box_dots"]:
+            return False
         if not self.__process_dotted_key(item):
             return False
         first_item, children = _parse_box_dots(self, item)
         first_item = self.__dots_int_key(first_item)
         if not super().__contains__(first_item):
-            return False
+            if self.__camel_destructive() and super().__contains__(_camel_killer(first_item)):
+                first_item = _camel_killer(first_item)
+            else:
+                return False
         it = self[first_item]
         if isinstance(it, Box):
             return it.__dots_int_key(children) in it
@@ -557,7 +599,7 @@ class Box(dict):
                     for sub_key in value.keys(dotted=True):
                         keys.add(f"{key}.{sub_key}")
                         added = True
-                elif isinstance(value, box.BoxList):
+                elif isinstance(value, (box.BoxList, _BoxTuple)):
                     for pos in value._dotted_helper():
                         keys.add(f"{key}{pos}")
                         added = True
@@ -581,6 +623,8 @@ class Box(dict):
                     return self.__get_default(key)
                 else:
                     return None
+            if isinstance(default, self._box_config["box_intact_types"]):
+                return default
             if isinstance(default, dict) and not isinstance(default, Box):
                 return self._box_config["box_class"](default, **self.__box_config(extra_namespace=key))
             if isinstance(default, list) and not isinstance(default, box.BoxList):
@@ -598,7 +642,11 @@ class Box(dict):
         return new
 
     def copy(self):
+        return self.__copy_with_frozen(self._box_config["frozen_box"])
+
+    def __copy_with_frozen(self, frozen: bool):
         config = self.__box_config()
+        config["frozen_box"] = frozen
         config.pop("box_namespace")  # Detach namespace; it will be reassigned if we nest again
         return self.__copy_internals(self.__class__(super().copy(), **config))
 
@@ -702,9 +750,14 @@ class Box(dict):
                 # (for example an int), so there is nowhere to store the default
                 if first_item not in self.keys():
                     self._flush_pending_parent()
-                    super().__setitem__(
-                        first_item, self._box_config["box_class"](**self.__box_config(extra_namespace=first_item))
+                    # A path continuing with "[...]" needs a list here, as __setitem__ creates,
+                    # otherwise "[0]" is stored under an empty-string key of a new Box
+                    container = (
+                        box.BoxList(**self.__box_config(extra_namespace=first_item))
+                        if children.startswith("[")
+                        else self._box_config["box_class"](**self.__box_config(extra_namespace=first_item))
                     )
+                    super().__setitem__(first_item, container)
                     self[first_item].__setitem__(children, value)
             else:
                 super().__setitem__(item, value)
@@ -781,6 +834,9 @@ class Box(dict):
         elif isinstance(value, box.BoxList):
             if self._box_config["frozen_box"]:
                 # A frozen Box gets its own frozen copy, the list it was given stays as it was
+                value = box.BoxList(value, **self.__box_config(extra_namespace=item))
+            elif value.box_options.get("frozen_box"):
+                # A frozen BoxList is never changed, so an unfrozen Box gets its own copy of it
                 value = box.BoxList(value, **self.__box_config(extra_namespace=item))
             else:
                 value.box_options.update(self.__box_config(extra_namespace=item))
@@ -968,7 +1024,7 @@ class Box(dict):
                 if isinstance(child, Box):
                     children = child.__dots_int_key(children)
                 if hasattr(child, "__setitem__"):
-                    return child.__setitem__(children, value)
+                    return self.__set_in_child(child, children, value)
             elif self._box_config["default_box"]:
                 self._flush_pending_parent()
                 if children.startswith("["):
@@ -977,7 +1033,7 @@ class Box(dict):
                     super().__setitem__(
                         first_item, self._box_config["box_class"](**self.__box_config(extra_namespace=first_item))
                     )
-                return self[first_item].__setitem__(children, value)
+                return self.__set_in_child(self[first_item], children, value)
             else:
                 raise BoxKeyError(f"'{self.__class__}' object has no attribute {first_item}")
         value = self.__recast(key, value)
@@ -987,6 +1043,23 @@ class Box(dict):
         if self._box_config["conversion_box"] and self._box_config["box_duplicates"] != "ignore":
             self._conversion_checks(key)
         self.__convert_and_store(key, value)
+
+    def __set_in_child(self, child, key, value):
+        """Write a dotted key's remainder into a child Box. While this box may still be written to although
+        frozen (it is being constructed, or filled internally by a union or merge), so may its children: they
+        were created for it and belong to it alone."""
+        if (
+            isinstance(child, Box)
+            and child._box_config["frozen_box"]
+            and not child._box_config.get("__force_unfrozen")
+            and (self._box_config.get("__force_unfrozen") or not self._box_config["__created"])
+        ):
+            child._box_config["__force_unfrozen"] = True
+            try:
+                return child.__setitem__(key, value)
+            finally:
+                child._box_config.pop("__force_unfrozen", None)
+        return child.__setitem__(key, value)
 
     def __setattr__(self, key, value):
         if key == "_box_config":
@@ -1141,7 +1214,7 @@ class Box(dict):
         return out_dict
 
     def update(self, *args, **kwargs):
-        if self._box_config["frozen_box"]:
+        if self._box_config["frozen_box"] and not self._box_config.get("__force_unfrozen"):
             raise BoxError("Box is frozen")
         if len(args) > 1:
             raise BoxTypeError(f"update expected at most 1 argument, got {len(args)}")
@@ -1272,10 +1345,11 @@ class Box(dict):
         if item in self:
             return self[item]
 
-        if isinstance(default, dict):
-            default = self._box_config["box_class"](default, **self.__box_config(extra_namespace=item))
-        if isinstance(default, list):
-            default = box.BoxList(default, **self.__box_config(extra_namespace=item))
+        if not isinstance(default, self._box_config["box_intact_types"]):
+            if isinstance(default, dict):
+                default = self._box_config["box_class"](default, **self.__box_config(extra_namespace=item))
+            if isinstance(default, list):
+                default = box.BoxList(default, **self.__box_config(extra_namespace=item))
         self[item] = default
         return self[item]
 
@@ -1456,7 +1530,7 @@ class Box(dict):
             data, comments = _from_yaml_with_comments(
                 yaml_string=yaml_string, filename=filename, encoding=encoding, errors=errors, **kwargs
             )
-            if not data:
+            if data is None:
                 result = cls(**box_args)
             elif not isinstance(data, dict):
                 raise BoxError(f"yaml data not returned as a dictionary but rather a {type(data).__name__}")

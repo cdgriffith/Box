@@ -9,6 +9,32 @@ from test.common import test_root
 
 
 class TestFromFile:
+    def test_empty_yaml_list_round_trip(self, tmp_path):
+        rows = BoxList()
+        path = tmp_path / "rows.yaml"
+        rows.to_yaml(filename=path)
+        for result in (box_from_string(rows.to_yaml(), string_type="yaml"), box_from_file(path)):
+            assert isinstance(result, BoxList)
+            assert result == []
+
+    @pytest.mark.parametrize("document", ["0", "false", "''"])
+    def test_yaml_falsy_scalars_are_not_containers(self, document):
+        with pytest.raises(BoxError):
+            Box.from_yaml(document)
+        with pytest.raises(BoxError):
+            BoxList.from_yaml(document)
+
+    def test_yaml_empty_containers_keep_their_type(self):
+        assert isinstance(box_from_string("{}", string_type="yaml"), Box)
+        with pytest.raises(BoxError):
+            Box.from_yaml("[]")
+        with pytest.raises(BoxError):
+            BoxList.from_yaml("{}")
+
+    def test_yaml_null_document(self):
+        assert Box.from_yaml("null") == {}
+        assert BoxList.from_yaml("null") == []
+
     def test_from_all(self):
         assert isinstance(box_from_file(Path(test_root, "data", "json_file.json")), Box)
         assert isinstance(box_from_file(Path(test_root, "data", "toml_file.tml")), Box)
