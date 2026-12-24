@@ -1,5 +1,11 @@
 Changelog
 
+Version 8.2.1
+-------------
+
+* Fixing camel_killer_box ignoring the renamed key when a dotted key was written with its original spelling: with box_dots, box["NewKey.x"] = 1 raised BoxKeyError although box["NewKey.x"] could be read, and with default_box it added a second "NewKey" next to "new_key" (thanks to Dipak Chaudhari)
+* Fixing default_box storing the original spelling of a missing key with camel_killer_box, so after box.NewKey.x = 1 box.new_key was still empty. It is now stored as "new_key", also with default_box_create_on_get (thanks to Dipak Chaudhari)
+
 Version 8.2.0
 -------------
 
