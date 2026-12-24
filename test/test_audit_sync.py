@@ -432,6 +432,20 @@ def test_dots_missing_reads_have_no_side_effect_with_create_on_get():
     assert b.to_dict() == {}
 
 
+def test_dots_create_on_get_list_path_creates_a_list():
+    # A missing first segment continued by "[...]" must become a BoxList, as assignment
+    # creates, not a Box holding the list under an empty-string key
+    for path, expected in [
+        ("l[0]", {"l": [{}]}),
+        ("l[0].x", {"l": [{"x": {}}]}),
+        ("l[2]", {"l": [None, None, {}]}),
+    ]:
+        b = Box(box_dots=True, default_box=True, default_box_create_on_get=True)
+        assert b[path] == {}
+        assert b.to_dict() == expected
+        assert isinstance(b["l"], BoxList)
+
+
 def test_dots_list_paths_in_frozen_box():
     b = dots_box(frozen_box=True)
     assert b["l[0].x"] == 1
