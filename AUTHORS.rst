@@ -84,6 +84,7 @@ Code contributions:
 - Gambit-Checkmate
 - bulbshalb23
 - Ray Tian (Jelly-RayTian)
+- Leo (leo-chen-ai)
 
 Suggestions and bug reporting:
 

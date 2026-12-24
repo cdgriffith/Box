@@ -399,14 +399,15 @@ def _to_csv(
         csv_column_names = list(box_list[0].keys())
     except AttributeError:
         raise BoxError("BoxList must contain the same dictionary structure for every item to convert to csv") from None
+    columns = set(csv_column_names)
     for row in box_list:
         try:
-            row_keys = list(row.keys())
+            row_columns = set(row.keys())
         except AttributeError:
             raise BoxError(
                 "BoxList must contain the same dictionary structure for every item to convert to csv"
             ) from None
-        if row_keys != csv_column_names:
+        if row_columns != columns:
             raise BoxError("BoxList must contain the same dictionary structure for every item to convert to csv")
 
     out_data: IO[str]

@@ -20,6 +20,7 @@ Unreleased
 * Fixing BoxList slice assignment and deletion evaluating index objects twice when the list has item comments, which could raise after changing the list and leave comments at the wrong positions (thanks to longint2)
 * Fixing dotted membership checks and Box.get() raising AttributeError when a path continues past a list item such as None or an integer. Indexing such a path directly now raises TypeError (thanks to mlu007)
 * Fixing BoxList.to_csv raising IndexError on an empty BoxList and AttributeError on non-dictionary rows, and BoxList.from_csv raising TypeError on an empty string or no input. All of these now raise BoxError, like the other converters (thanks to Ray Tian)
+* Fixing BoxList.to_csv rejecting rows that have the same columns in a different order. The first row sets the column order (thanks to Leo)
 
 Behavior changes
 
