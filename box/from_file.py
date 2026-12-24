@@ -12,23 +12,25 @@ from box.box_list import BoxList
 from box.converters import msgpack_available, toml_decode_error, toml_read_library, toon_available, yaml_available
 from box.exceptions import BoxError
 
+# Each name below is False when its parser is missing. The handlers that catch them only run once the
+# matching *_available check has passed, so they never see False.
 try:
     from ruamel.yaml import YAMLError
 except ImportError:
     try:
-        from yaml import YAMLError  # type: ignore
+        from yaml import YAMLError
     except ImportError:
-        YAMLError = False  # type: ignore
+        YAMLError = False
 
 try:
-    from msgpack import UnpackException  # type: ignore
+    from msgpack import UnpackException
 except ImportError:
-    UnpackException = False  # type: ignore
+    UnpackException = False
 
 try:
-    from toon_format import ToonDecodeError  # type: ignore
+    from toon_format import ToonDecodeError
 except ImportError:
-    ToonDecodeError = False  # type: ignore
+    ToonDecodeError = False
 
 
 __all__ = ["box_from_file", "box_from_string"]
@@ -54,7 +56,7 @@ def _to_yaml(file, encoding, errors, **kwargs):
         )
     try:
         return Box.from_yaml(filename=file, encoding=encoding, errors=errors, **kwargs)
-    except YAMLError:
+    except YAMLError:  # ty: ignore[invalid-exception-caught]
         raise BoxError("File is not YAML as expected")
     except BoxError:
         return BoxList.from_yaml(filename=file, encoding=encoding, errors=errors, **kwargs)
@@ -74,7 +76,7 @@ def _to_msgpack(file, _, __, **kwargs):
         raise BoxError(f'File "{file}" is msgpack but no package is available to open it. Please install "msgpack"')
     try:
         return Box.from_msgpack(filename=file, **kwargs)
-    except (UnpackException, ValueError):
+    except (UnpackException, ValueError):  # ty: ignore[invalid-exception-caught]
         raise BoxError("File is not msgpack as expected")
     except BoxError:
         return BoxList.from_msgpack(filename=file, **kwargs)
@@ -85,7 +87,7 @@ def _to_toon(file, encoding, errors, **kwargs):
         raise BoxError(f'File "{file}" is toon but no package is available to open it. Please install "toon_format"')
     try:
         return Box.from_toon(filename=file, encoding=encoding, errors=errors, **kwargs)
-    except (ToonDecodeError, ValueError):
+    except (ToonDecodeError, ValueError):  # ty: ignore[invalid-exception-caught]
         raise BoxError("File is not TOON as expected")
     except BoxError:
         return BoxList.from_toon(filename=file, encoding=encoding, errors=errors, **kwargs)
@@ -129,7 +131,7 @@ def box_from_file(
     file_type = file_type or file.suffix
     file_type = file_type.lower().lstrip(".")
     if file_type.lower() in converters:
-        return converters[file_type.lower()](file, encoding, errors, **kwargs)  # type: ignore
+        return converters[file_type.lower()](file, encoding, errors, **kwargs)
     raise BoxError(f'"{file_type}" is an unknown type. Please use either csv, toon, toml, msgpack, yaml or json')
 
 
@@ -152,7 +154,7 @@ def box_from_string(content: str, string_type: str = "json") -> Box | BoxList:
     elif string_type == "toml":
         try:
             return Box.from_toml(toml_string=content)
-        except toml_decode_error:  # type: ignore
+        except toml_decode_error:
             raise BoxError("File is not TOML as expected")
         # A TOML document is always a table, so unlike the other formats it is never a BoxList
     elif string_type == "yaml":
@@ -160,7 +162,7 @@ def box_from_string(content: str, string_type: str = "json") -> Box | BoxList:
             raise BoxError('yaml is unavailable on this system, please install the "ruamel.yaml" or "PyYAML" package')
         try:
             return Box.from_yaml(yaml_string=content)
-        except YAMLError:
+        except YAMLError:  # ty: ignore[invalid-exception-caught]
             raise BoxError("File is not YAML as expected")
         except BoxError:
             return BoxList.from_yaml(yaml_string=content)
@@ -169,7 +171,7 @@ def box_from_string(content: str, string_type: str = "json") -> Box | BoxList:
             raise BoxError('toon is unavailable on this system, please install the "toon_format" package')
         try:
             return Box.from_toon(toon_string=content)
-        except (ToonDecodeError, ValueError):
+        except (ToonDecodeError, ValueError):  # ty: ignore[invalid-exception-caught]
             raise BoxError("String is not TOON as expected")
         except BoxError:
             return BoxList.from_toon(toon_string=content)

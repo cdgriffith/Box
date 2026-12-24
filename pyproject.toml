@@ -78,6 +78,7 @@ dev = [
     "pre-commit>=4.7.0",
     "ruff>=0.17.3",
     "setuptools>=84.2.1",
+    "ty>=1.4.0",
     "twine>=7.0.0",
     "wheel>=0.48.0",
 ]
@@ -109,7 +110,7 @@ known-first-party = ["box", "test"]
 [tool.cibuildwheel]
 build = "cp311-manylinux_x86_64 cp312-manylinux_x86_64 cp313-manylinux_x86_64 cp314-manylinux_x86_64 cp315-manylinux_x86_64"
 # Cython (and setuptools) must be present in the build environment, so build without isolation
-before-build = "pip install 'Cython>=3.3.1' setuptools wheel"
+before-build = "pip install 'Cython==3.3.1' 'setuptools==84.2.1' 'wheel==0.48.0'"
 build-frontend = { name = "build", args = ["--no-isolation"] }
 build-verbosity = 1
 test-groups = ["test"]
@@ -145,3 +146,8 @@ exclude_lines = [
     "@classmethod",
     "no package is available to open it",
 ]
+
+[tool.ty.analysis]
+# Optional backends that are not part of the dev environment: IPython is only probed for in an
+# interactive session and the legacy `toml` package is a fallback writer when tomli-w is missing.
+allowed-unresolved-imports = ["IPython", "toml"]

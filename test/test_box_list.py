@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # Test files gathered from json.org and yaml.org
 
+import csv
 import json
 import operator
 import os
@@ -185,7 +186,7 @@ class TestBoxList:
             {"default_box": True},
             {"box_intact_types": (dict,)},
         ):
-            bl = BoxList([{"a": 1}], **options)
+            bl = BoxList([{"a": 1}], **options)  # ty: ignore[invalid-argument-type]
             key = list(options)[0]
             assert copy.copy(bl).box_options.get(key) == options[key]
             assert copy.deepcopy(bl).box_options.get(key) == options[key]
@@ -223,6 +224,78 @@ class TestBoxList:
         with pytest.raises(BoxError):
             copied.append(3)
         assert hash(copied) == hash(frozen)
+
+    @pytest.mark.parametrize(
+        "selection",
+        [slice(0, 2), slice(1, None), slice(None, None, -1), slice(None, None, 2), slice(-2, None), slice(2, 2)],
+    )
+    def test_slice_returns_a_box_list(self, selection):
+        bl = BoxList([{"a": 1}, {"b": 2}, {"c": 3}], box_dots=True)
+        sliced = bl[selection]
+        assert type(sliced) is BoxList
+        assert sliced == list.__getitem__(bl, selection)
+        assert sliced is not bl
+
+    def test_slice_keeps_box_options(self):
+        bl = BoxList([{"a": 1}, {"b": 2}], box_dots=True)
+        sliced = bl[0:2]
+        assert sliced.box_options.get("box_dots") is True
+        assert sliced["[1].b"] == 2
+        assert type(sliced[0]) is Box
+
+    def test_slice_shares_items_with_the_list(self):
+        bl = BoxList([{"a": 1}, {"b": 2}], box_dots=True)
+        sliced = bl[1:]
+        assert sliced[0] is bl[1]
+        sliced[0]["b"] = 3
+        assert bl[1]["b"] == 3
+
+    def test_slice_shares_nested_lists_with_the_list(self):
+        bl = BoxList([[1], [2]])
+        sliced = bl[1:]
+        assert sliced[0] is bl[1]
+        sliced[0].append(3)
+        assert bl[1] == [2, 3]
+
+    def test_slice_of_frozen_box_list_stays_frozen(self):
+        frozen = BoxList([1, 2, 3], frozen_box=True)
+        sliced = frozen[0:2]
+        assert type(sliced) is BoxList
+        assert sliced.box_options.get("frozen_box") is True
+        with pytest.raises(BoxError):
+            sliced.append(4)
+
+    def test_slice_keeps_item_comments(self):
+        bl = BoxList([1, 2, 3])
+        for index, text in enumerate(["first", "second", "third"]):
+            bl.set_comment(index, text)
+        assert [bl[1:].get_comment(i) for i in range(2)] == [{"eol": "second"}, {"eol": "third"}]
+        assert [bl[::-1].get_comment(i) for i in range(3)] == [{"eol": "third"}, {"eol": "second"}, {"eol": "first"}]
+        assert [bl[::2].get_comment(i) for i in range(2)] == [{"eol": "first"}, {"eol": "third"}]
+
+    def test_slice_carries_document_comments(self):
+        bl = BoxList([1, 2, 3])
+        bl.set_comment(None, "header", position="start")
+        bl.set_comment(None, "footer", position="end")
+        bl.set_comment(1, "second")
+        full = bl[:]
+        copied = bl.copy()
+        assert full.get_comment(None) == copied.get_comment(None) == {"start": "header", "end": "footer"}
+        assert full.get_comment(1) == copied.get_comment(1) == {"eol": "second"}
+        assert full.__dict__ == copied.__dict__
+        assert bl[1:].get_comment(None) == {"start": "header", "end": "footer"}
+
+    def test_empty_slice_has_no_comments(self):
+        bl = BoxList([1, 2])
+        bl.set_comment(0, "first")
+        assert list(bl[2:2]) == []
+        assert bl[2:2].__dict__.get("_box_comments") is None
+
+    def test_slice_keeps_the_box_list_subclass(self):
+        class CustomList(BoxList):
+            pass
+
+        assert type(CustomList([1, 2, 3])[0:2]) is CustomList
 
     @pytest.mark.parametrize("index", [0, -1, "[0]", "[1]"])
     @pytest.mark.parametrize("container", ["mapping", "sequence"])
@@ -368,19 +441,19 @@ class TestBoxList:
 
     def test_box_list_to_toml(self):
         bl = BoxList([{"item": 1, "CamelBad": 2}])
-        assert toml_read_library.loads(bl.to_toml(key_name="test"))["test"][0]["item"] == 1
+        assert toml_read_library.loads(bl.to_toml(key_name="test"))["test"][0]["item"] == 1  # ty: ignore[missing-union-attribute]
         with pytest.raises(BoxError):
             BoxList.from_toml("[[test]]\nitem = 1\nCamelBad = 2\n\n", key_name="does not exist")
 
     def test_box_list_from_tml(self):
         alist = [{"item": 1}, {"CamelBad": 2}]
-        toml_list = toml_write_library.dumps({"key": alist})
+        toml_list = toml_write_library.dumps({"key": alist})  # ty: ignore[missing-union-attribute]
         bl = BoxList.from_toml(toml_string=toml_list, key_name="key", camel_killer_box=True)
         assert bl[0].item == 1
         assert bl[1].camel_bad == 2
 
         with pytest.raises(BoxError):
-            BoxList.from_toml(toml_write_library.dumps({"a": 2}), "a")
+            BoxList.from_toml(toml_write_library.dumps({"a": 2}), "a")  # ty: ignore[missing-union-attribute]
 
         with pytest.raises(BoxError):
             BoxList.from_toml(toml_list, "bad_key")
@@ -408,6 +481,15 @@ class TestBoxList:
         assert file.read_text().startswith("Number,Name,Country\n1,Chris,US")
         assert data.to_csv().endswith("2,Sam,US\r\n3,Jess,US\r\n4,Frank,UK\r\n5,Demo,CA\r\n")
 
+    def test_to_csv_uses_first_row_column_order(self):
+        rows = BoxList([{"name": "Ada", "id": 1}, {"id": 2, "name": "Lin"}])
+        assert rows.to_csv().splitlines() == ["name,id", "Ada,1", "Lin,2"]
+
+    @pytest.mark.parametrize("row", [{"id": 2}, {"name": "Lin", "id": 2, "age": 30}, {"name": "Lin", "age": 30}])
+    def test_to_csv_rejects_different_columns(self, row):
+        with pytest.raises(BoxError, match="same dictionary structure"):
+            BoxList([{"name": "Ada", "id": 1}, row]).to_csv()
+
     def test_from_csv(self):
         bl = BoxList.from_csv(filename=Path(test_root, "data", "csv_file.csv"))
         assert bl[1].Name == "Sam"
@@ -428,11 +510,49 @@ class TestBoxList:
             with pytest.raises(BoxError):
                 bl[1].Name = "Pat"
 
+    @pytest.mark.parametrize("record_separator", ["\r", "\n", "\r\n"])
+    @pytest.mark.parametrize("delimiter", [",", ";"])
+    def test_from_csv_record_separators(self, record_separator, delimiter, tmp_path):
+        description = "before\rmiddle\nafter\r\nlast"
+        text = record_separator.join(
+            [f"Name{delimiter}Description", f'Alice{delimiter}"{description}"', f"Bob{delimiter}plain", ""]
+        )
+        file = tmp_path / "records.csv"
+        file.write_bytes(text.encode("utf-8"))
+        expected = [{"Name": "Alice", "Description": description}, {"Name": "Bob", "Description": "plain"}]
+
+        for result in (
+            BoxList.from_csv(text, delimiter=delimiter),
+            BoxList.from_csv(filename=file, delimiter=delimiter),
+        ):
+            assert result.to_list() == expected
+            assert result[0].Description == description
+
+    def test_from_csv_mixed_record_separators(self):
+        result = BoxList.from_csv("Name\nAlice\rBob\r\nChris\n")
+        assert result.to_list() == [{"Name": "Alice"}, {"Name": "Bob"}, {"Name": "Chris"}]
+
+    def test_from_csv_strict_incomplete_field(self):
+        with pytest.raises(csv.Error, match="unexpected end of data"):
+            BoxList.from_csv('Name,Description\rAlice,"unfinished', strict=True)
+
     def test_bad_csv(self):
         data = BoxList([{"test": 1}, {"bad": 2, "data": 3}])
         file = Path(tmp_dir, "csv_file.csv")
         with pytest.raises(BoxError):
             data.to_csv(file)
+
+    def test_csv_empty_and_missing_input(self):
+        with pytest.raises(BoxError, match="at least one dictionary"):
+            BoxList([]).to_csv()
+        with pytest.raises(BoxError, match="same dictionary structure"):
+            BoxList([1, 2]).to_csv()
+        with pytest.raises(BoxError, match="same dictionary structure"):
+            BoxList([{"a": 1}, 2]).to_csv()
+        with pytest.raises(BoxError, match="requires a string or filename"):
+            BoxList.from_csv("")
+        with pytest.raises(BoxError, match="requires a string or filename"):
+            BoxList.from_csv()
 
     def test_toon_strings(self):
         bl = BoxList([{"item": 1, "name": "test"}, {"item": 2, "name": "two"}])
@@ -820,7 +940,7 @@ class TestBoxListOperators:
 
     def test_add_non_list_raises(self):
         with pytest.raises(BoxTypeError):
-            BoxList() + 5
+            BoxList() + 5  # ty: ignore[unsupported-operator]
 
     def test_mul_keeps_boxlist(self):
         bl = BoxList([{"a": 1}], box_dots=True)
@@ -842,7 +962,7 @@ class TestBoxListOperators:
 
     def test_mul_non_int_raises(self):
         with pytest.raises(BoxTypeError):
-            BoxList() * "x"
+            BoxList() * "x"  # ty: ignore[unsupported-operator]
 
     def test_frozen_add_result_is_frozen(self):
         frozen = BoxList([{"a": 1}], frozen_box=True)

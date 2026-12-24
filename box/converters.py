@@ -9,7 +9,7 @@ import tomllib
 from io import StringIO
 from os import PathLike
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, cast
 
 from box.exceptions import BoxError
 
@@ -22,7 +22,7 @@ try:
 except ImportError:  # pragma: no cover (depends on installed packages)
     ruamel_available = False
 else:
-    if version_info[1] < 17:  # pragma: no cover (depends on installed packages)
+    if cast(tuple, version_info)[1] < 17:  # pragma: no cover (depends on installed packages)
         ruamel_available = False
 
 try:
@@ -55,7 +55,7 @@ toml_read_library = tomllib
 toml_decode_error = tomllib.TOMLDecodeError
 
 
-class BoxTomlDecodeError(BoxError, tomllib.TOMLDecodeError):  # type: ignore
+class BoxTomlDecodeError(BoxError, tomllib.TOMLDecodeError):
     """Toml Decode Error"""
 
 
@@ -74,9 +74,9 @@ else:
 
 
 try:
-    import msgpack  # type: ignore
+    import msgpack
 except ImportError:
-    msgpack = None  # type: ignore
+    msgpack = None
     msgpack_available = False
 
 toon_available = True
@@ -188,6 +188,8 @@ def _to_yaml(
     """
     if not ruamel_available and not pyyaml_available:
         raise BoxError(MISSING_PARSER_ERROR)
+    if not ruamel_attrs:
+        ruamel_attrs = {}
 
     def ruamel_dump(stream):
         yaml_dumper = YAML(typ=ruamel_typ)
@@ -204,8 +206,6 @@ def _to_yaml(
             obj, stream=stream, default_flow_style=default_flow_style, width=width, sort_keys=sort_keys, **yaml_kwargs
         )
 
-    if not ruamel_attrs:
-        ruamel_attrs = {}
     if filename:
         _exists(filename, create=True)
         with open(filename, "w", encoding=encoding, errors=errors) as f:
@@ -336,7 +336,7 @@ def _from_toml(
         with open(filename, "rb") as f:
             data = toml_read_library.load(f)
     elif toml_string:
-        data = toml_read_library.loads(toml_string)  # type: ignore
+        data = toml_read_library.loads(toml_string)
     else:
         raise BoxError("from_toml requires a string or filename")
     return data
@@ -346,18 +346,18 @@ def _to_msgpack(obj, filename: str | PathLike | None = None, **kwargs):
     if filename:
         _exists(filename, create=True)
         with open(filename, "wb") as f:
-            msgpack.pack(obj, f, **kwargs)
+            msgpack.pack(obj, f, **kwargs)  # ty: ignore[missing-union-attribute]
     else:
-        return msgpack.packb(obj, **kwargs)
+        return msgpack.packb(obj, **kwargs)  # ty: ignore[missing-union-attribute]
 
 
 def _from_msgpack(msgpack_bytes: bytes | None = None, filename: str | PathLike | None = None, **kwargs):
     if filename:
         _exists(filename)
         with open(filename, "rb") as f:
-            data = msgpack.unpack(f, **kwargs)
+            data = msgpack.unpack(f, **kwargs)  # ty: ignore[missing-union-attribute]
     elif msgpack_bytes:
-        data = msgpack.unpackb(msgpack_bytes, **kwargs)
+        data = msgpack.unpackb(msgpack_bytes, **kwargs)  # ty: ignore[missing-union-attribute]
     else:
         raise BoxError("from_msgpack requires a string or filename")
     return data
@@ -393,9 +393,21 @@ def _from_toon(
 def _to_csv(
     box_list, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict", **kwargs
 ):
-    csv_column_names = list(box_list[0].keys())
+    if not box_list:
+        raise BoxError("BoxList must contain at least one dictionary to convert to csv")
+    try:
+        csv_column_names = list(box_list[0].keys())
+    except AttributeError:
+        raise BoxError("BoxList must contain the same dictionary structure for every item to convert to csv") from None
+    columns = set(csv_column_names)
     for row in box_list:
-        if list(row.keys()) != csv_column_names:
+        try:
+            row_columns = set(row.keys())
+        except AttributeError:
+            raise BoxError(
+                "BoxList must contain the same dictionary structure for every item to convert to csv"
+            ) from None
+        if row_columns != columns:
             raise BoxError("BoxList must contain the same dictionary structure for every item to convert to csv")
 
     out_data: IO[str]
@@ -421,10 +433,12 @@ def _from_csv(
     **kwargs,
 ):
     if csv_string:
-        with StringIO(csv_string) as cs:
+        with StringIO(csv_string, newline="") as cs:
             reader = csv.DictReader(cs, **kwargs)
             return [row for row in reader]
-    _exists(filename)  # type: ignore
-    with open(filename, "r", encoding=encoding, errors=errors, newline="") as f:  # type: ignore
+    if not filename:
+        raise BoxError("from_csv requires a string or filename")
+    _exists(filename)
+    with open(filename, "r", encoding=encoding, errors=errors, newline="") as f:
         reader = csv.DictReader(f, **kwargs)
         return [row for row in reader]

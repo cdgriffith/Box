@@ -15,6 +15,9 @@ from typing import Any
 
 import box
 from box import comments as _comments
+
+# The private helpers are left out of the shipped .pyi stubs, which type checkers read instead of this source
+from box.box import _dotted_list_keys  # ty: ignore[missing-module-member]
 from box.converters import (
     BOX_PARAMETERS,
     _from_csv,
@@ -39,6 +42,16 @@ _list_pos_re = re.compile(r"\[(\d+)\]")
 _comment_index_re = re.compile(r"\[(-?\d+)\]")  # the comment API also takes negative indexes
 
 
+def _normalize_slice(key: slice) -> slice:
+    # Resolve in list's order so data and comment updates share the same bounds.
+    step = operator.index(key.step) if key.step is not None else None
+    if step == 0:
+        raise ValueError("slice step cannot be zero")
+    start = operator.index(key.start) if key.start is not None else None
+    stop = operator.index(key.stop) if key.stop is not None else None
+    return slice(start, stop, step)
+
+
 class BoxList(list):
     """
     Drop in replacement of list, that converts added objects to Box or BoxList
@@ -54,9 +67,9 @@ class BoxList(list):
         return obj
 
     def __init__(self, iterable: Iterable | None = None, box_class: type[box.Box] = box.Box, **box_options):
-        values = iterable
+        values: Iterable = () if iterable is None else iterable
         if self:
-            values = list(iterable) if iterable is not None else []
+            values = list(values)
         super().clear()
         if iterable is not self:
             self.__dict__.pop("_box_comments", None)
@@ -83,7 +96,7 @@ class BoxList(list):
             children = item[len(list_pos.group()) :].lstrip(".")
             if _ignore_default and isinstance(value, (box.Box, BoxList)):
                 return value.__getitem__(children, _ignore_default=True)
-            return value.__getitem__(children)
+            return value[children]
         if isinstance(item, tuple):
             result = self
             for idx in item:
@@ -92,6 +105,15 @@ class BoxList(list):
                 else:
                     raise BoxTypeError(f"Cannot numpy-style indexing on {type(result).__name__}.")
             return result
+        if isinstance(item, slice):
+            # A slice shares its items with the list, as a list slice does, so build the
+            # result without _convert, which would copy every dict and list it is given.
+            # list.extend would call BoxList.extend when compiled with Cython on PyPy.
+            out = self.__class__(**self.box_options)
+            for x in list.__getitem__(self, item):
+                list.append(out, x)
+            self._comment_slice_get(item, out)
+            return out
         return super().__getitem__(item)
 
     def __delitem__(self, key):
@@ -105,8 +127,10 @@ class BoxList(list):
             if len(list_pos.group()) == len(key):
                 return self.__delitem__(pos)
             if hasattr(self[pos], "__delitem__"):
-                return self[pos].__delitem__(key[len(list_pos.group()) :].lstrip("."))  # type: ignore
-        if not isinstance(key, slice) and hasattr(type(key), "__index__"):
+                return self[pos].__delitem__(key[len(list_pos.group()) :].lstrip("."))
+        if isinstance(key, slice) and self.__dict__.get("_box_comments"):
+            key = _normalize_slice(key)
+        elif not isinstance(key, slice) and hasattr(type(key), "__index__"):
             key = operator.index(key)
         length = len(self)
         super().__delitem__(key)
@@ -135,9 +159,11 @@ class BoxList(list):
                     if not isinstance(current, box.BoxList):
                         super().__setitem__(pos, box.BoxList(**self.box_options))
                 elif not isinstance(current, box.Box):
-                    super().__setitem__(pos, self.box_options.get("box_class")(**self.box_options))
+                    super().__setitem__(pos, self.box_options.get("box_class")(**self.box_options))  # ty: ignore[not-callable]
             return super().__getitem__(pos).__setitem__(children, value)
         if isinstance(key, slice):
+            if self.__dict__.get("_box_comments"):
+                key = _normalize_slice(key)
 
             def converted_items():
                 for item in value:
@@ -168,7 +194,7 @@ class BoxList(list):
         self._comment_repeat(out, count, len(self))
         document = self.__dict__.get("_box_comments_document")
         if document:
-            out._comment_document().update(copy.deepcopy(document))
+            out._comment_document().update(copy.deepcopy(document))  # ty: ignore[missing-attribute]
         return out
 
     __rmul__ = __mul__
@@ -217,10 +243,12 @@ class BoxList(list):
 
     def extend(self, iterable):
         self._comment_check_frozen()
-        if iterable is self:
-            iterable = list(self)
-        for item in iterable:
+        offset = len(self)
+        items = list(self) if iterable is self else iterable
+        for item in items:
             self.append(item)
+        if isinstance(iterable, BoxList):
+            iterable._comment_copy_to(self, offset=offset, document=False)
 
     def insert(self, index, p_object):
         self._comment_check_frozen()
@@ -324,6 +352,20 @@ class BoxList(list):
 
         self._comment_reindex(mapping)
 
+    def _comment_slice_get(self, key, out):
+        """Copy the selected items' comments, renumbered from zero, and the document comments onto `out`."""
+        store = self.__dict__.get("_box_comments")
+        if store:
+            target = None
+            for new_index, old_index in enumerate(range(*key.indices(len(self)))):
+                if old_index in store:
+                    if target is None:
+                        target = out._comment_store()
+                    target[new_index] = copy.deepcopy(store[old_index])
+        document = self.__dict__.get("_box_comments_document")
+        if document:
+            out._comment_document().update(copy.deepcopy(document))
+
     def _comment_repeat(self, out, count, length, first=0):
         """Copy the comments of the first `length` items to repetitions `first`..`count` of them in `out`."""
         store = self.__dict__.get("_box_comments")
@@ -389,20 +431,7 @@ class BoxList(list):
         _comments.del_comment(self, key)
 
     def _dotted_helper(self) -> list[str]:
-        keys = []
-        for idx, item in enumerate(self):
-            added = False
-            if isinstance(item, box.Box):
-                for key in item.keys(dotted=True):
-                    keys.append(f"[{idx}].{key}")
-                    added = True
-            elif isinstance(item, BoxList):
-                for key in item._dotted_helper():
-                    keys.append(f"[{idx}]{key}")
-                    added = True
-            if not added:
-                keys.append(f"[{idx}]")
-        return keys
+        return _dotted_list_keys(self)
 
     def __repr__(self):
         return f"{self.__class__.__name__}({self.to_list()})"
@@ -419,7 +448,8 @@ class BoxList(list):
         return self.copy()
 
     def __deepcopy__(self, memo=None):
-        out = self.__class__(**{**self.box_options, "frozen_box": False})
+        options: dict[str, Any] = {**self.box_options, "frozen_box": False}
+        out = self.__class__(**options)
         memo = memo or {}
         memo[id(self)] = out
         items = [copy.deepcopy(k, memo=memo) for k in self]
@@ -437,7 +467,7 @@ class BoxList(list):
         for name in ("_box_comments", "_box_comments_document"):
             if self.__dict__.get(name):
                 state[name] = self.__dict__[name]
-        return copyreg.__newobj__, (self.__class__,), state
+        return copyreg.__newobj__, (self.__class__,), state  # ty: ignore[missing-attribute]
 
     def __setstate__(self, state):
         if "items" not in state:
@@ -594,7 +624,7 @@ class BoxList(list):
             data, comments = _from_yaml_with_comments(
                 yaml_string=yaml_string, filename=filename, encoding=encoding, errors=errors, **kwargs
             )
-            if not data:
+            if data is None:
                 result = cls(**box_args)
             elif not isinstance(data, list):
                 raise BoxError(f"yaml data not returned as a list but rather a {type(data).__name__}")

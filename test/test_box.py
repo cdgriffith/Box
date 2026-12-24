@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from io import StringIO
 from multiprocessing import Queue
 from pathlib import Path
+from typing import Any
 
 import pytest
 from ruamel.yaml import YAML
@@ -128,6 +129,27 @@ class TestBox:
         assert "big_camel" not in bx1
         assert len(bx1.keys()) == 0
 
+    def test_camel_killer_contains_get_pop_setdefault(self):
+        # __getitem__ accepts the original CamelCase spelling, so the
+        # membership-based dict methods must accept it too.
+        bx = Box({"NewKey": 1}, camel_killer_box=True)
+        assert list(bx.keys()) == ["new_key"]
+        assert "NewKey" in bx
+        assert "new_key" in bx
+        assert "MissingKey" not in bx
+        assert bx.get("NewKey") == 1
+        assert bx.get("NewKey", 99) == 1
+        assert bx.get("MissingKey", 99) == 99
+        assert bx.setdefault("NewKey", 99) == 1
+        assert bx == {"new_key": 1}
+        assert bx.pop("NewKey") == 1
+        assert bx == {}
+
+        bx = Box({"NewKey": {"InnerKey": 1}}, camel_killer_box=True, box_dots=True)
+        assert "NewKey.InnerKey" in bx
+        assert "NewKey.MissingKey" not in bx
+        assert bx.get("NewKey.InnerKey") == 1
+
     def test_recursive_tuples(self):
         out = _recursive_tuples(
             ({"test": "a"}, ({"second": "b"}, {"third": "c"}, ("fourth",))), dict, recreate_tuples=True
@@ -198,7 +220,7 @@ class TestBox:
     def test_protected_box_methods(self):
         my_box = Box(a=3)
         with pytest.raises(AttributeError):
-            my_box.to_dict = "test"
+            my_box.to_dict = "test"  # ty: ignore[invalid-assignment]
 
         with pytest.raises(AttributeError):
             del my_box.to_json
@@ -873,7 +895,7 @@ a.b: c
 
         with pytest.warns(UserWarning) as warning:
             Box({"?a": 1, "!a": 3}, box_duplicates="warn")
-        assert warning[0].message.args[0].startswith("Duplicate")
+        assert str(warning[0].message).startswith("Duplicate")
 
         my_box = Box({"?a": 1}, box_duplicates="error")
         with pytest.raises(BoxError):
@@ -1259,7 +1281,7 @@ a.b: c
         with pytest.raises(BoxError):
             b["."]
         with pytest.raises(BoxError):
-            from box.box import _parse_box_dots
+            from box.box import _parse_box_dots  # ty: ignore[missing-module-member]
 
             _parse_box_dots({}, "-")
 
@@ -1331,7 +1353,7 @@ a.b: c
         c = dict(d={"val": 2}, e=4)
         assert b + c == Box(c=1, d={"sub": 1, "val": 2}, e=4)
         with pytest.raises(BoxError):
-            Box() + BoxList()
+            Box() + BoxList()  # ty: ignore[unsupported-operator]
 
     def test_add_frozen_boxes(self):
         b = Box(c=1, d={"sub": 1}, e=1, frozen_box=True)
@@ -1359,7 +1381,7 @@ a.b: c
         assert b == Box(c=1, d={"sub": 1, "val": 2}, e=4)
         with pytest.raises(BoxError):
             a = Box()
-            a += BoxList()
+            a += BoxList()  # ty: ignore[unsupported-operator]
 
     def test_radd_boxes(self):
         a = dict(a=1)
@@ -1371,14 +1393,14 @@ a.b: c
         assert c + b == Box(c=1, d={"sub": 1, "val": 2}, e=1)
         assert isinstance(b | c, Box)
         with pytest.raises(BoxError):
-            BoxList() + Box()
+            BoxList() + Box()  # ty: ignore[unsupported-operator]
 
     def test_or_boxes(self):
         b = Box(c=1, d={"sub": 1}, e=1)
         c = dict(d={"val": 2}, e=4)
         assert b | c == Box(c=1, d={"val": 2}, e=4)
         with pytest.raises(BoxError):
-            Box() | BoxList()
+            Box() | BoxList()  # ty: ignore[unsupported-operator]
 
     def test_ior_boxes(self):
         b = Box(c=1, d={"sub": 1}, e=1)
@@ -1387,7 +1409,7 @@ a.b: c
         assert b == Box(c=1, d={"val": 2}, e=4)
         with pytest.raises(BoxError):
             a = Box()
-            a |= BoxList()
+            a |= BoxList()  # ty: ignore[unsupported-operator]
 
     def test_ror_boxes(self):
         b = dict(c=1, d={"sub": 1}, e=1)
@@ -1396,7 +1418,7 @@ a.b: c
         assert c | b == Box(c=1, d={"sub": 1}, e=1)
         assert isinstance(b | c, Box)
         with pytest.raises(BoxError):
-            BoxList() | Box()
+            BoxList() | Box()  # ty: ignore[unsupported-operator]
 
     def test_type_recast(self):
         b = Box(id="6", box_recast={"id": int})
@@ -1496,7 +1518,7 @@ a.b: c
 
     def test_sub_with_non_dict(self):
         with pytest.raises(BoxError):
-            Box(extended_test_dict) - BoxList([1, 2, 3])
+            Box(extended_test_dict) - BoxList([1, 2, 3])  # ty: ignore[unsupported-operator]
 
     def test_sub_with_frozen_box(self):
         difference = Box(extended_test_dict, frozen_box=True) - test_dict
@@ -1732,7 +1754,7 @@ a.b: c
         assert data[:-1] == Box(qwe=123, asd=234)
 
     def test_box_kwargs_should_not_be_included(self):
-        params = {
+        params: dict[str, Any] = {
             "default_box": True,
             "default_box_attr": True,
             "conversion_box": True,
@@ -2036,7 +2058,7 @@ class TestInternalAttrs:
         c.db._cache["k"] = 1
         assert c._cache == {"hits": 1}
         c.new = {"deep": {"x": 1}}
-        assert type(c.new.deep) is _InternalBox and c.new.deep._cache == {}
+        assert type(c.new.deep) is _InternalBox and c.new.deep._cache == {}  # ty: ignore[missing-attribute]
 
     def test_name_collision(self):
         c = _InternalBox({"source_path": "data-value"}, source_path="attr-value")
@@ -2056,7 +2078,7 @@ class TestInternalAttrs:
             _box_internal_attrs = ("items",)
 
         w = Weird(a=1)
-        w.items = "mine"
+        w.items = "mine"  # ty: ignore[invalid-assignment]
         assert w.__dict__["items"] == "mine"
         assert w.to_dict() == {"a": 1}
         del w.items
