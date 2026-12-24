@@ -80,6 +80,7 @@ Code contributions:
 - Pratyush Deo Singh (pratyushdeosingh)
 - hemreduru
 - mlu007
+- longint2
 
 Suggestions and bug reporting:
 

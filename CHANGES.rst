@@ -17,6 +17,7 @@ Unreleased
 * Fixing set_comment accepting characters YAML doesn't allow in a document (C1 control characters such as \x80 or \x9b, lone surrogates, U+FFFE and U+FFFF), so to_yaml wrote YAML that could not be loaded again. They are now rejected with BoxValueError like the other control characters (thanks to Marco)
 * Fixing a default_box_create_on_get lookup of a missing box_dots list path such as box["l[0]"] storing the default under an empty-string key ({"l": {"": [{}]}}) instead of creating a list as assignment does ({"l": [{}]}) (thanks to Allyson Santos)
 * Fixing BoxList.extend() and += dropping the item comments of the added BoxList, while + kept them (thanks to hemreduru)
+* Fixing BoxList slice assignment and deletion evaluating index objects twice when the list has item comments, which could raise after changing the list and leave comments at the wrong positions (thanks to longint2)
 * Fixing dotted membership checks and Box.get() raising AttributeError when a path continues past a list item such as None or an integer. Indexing such a path directly now raises TypeError (thanks to mlu007)
 
 Version 8.1.0
