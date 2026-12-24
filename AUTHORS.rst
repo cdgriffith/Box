@@ -90,6 +90,7 @@ Code contributions:
 - Turkish (TurkishTM)
 - Dipak Chaudhari (dchaudhari7177)
 - Saiyam Verma (Vermasaiyam)
+- Karim Masmoudi (Kernel-Hunter)
 
 Suggestions and bug reporting:
 
@@ -157,4 +158,3 @@ Suggestions and bug reporting:
 
 - Mrunmayee Daware (Mrun25)
 - Peter Olkhovets (peterolkhov)
-- Karim Masmoudi (Kernel-Hunter)
