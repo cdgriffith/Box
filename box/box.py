@@ -109,6 +109,9 @@ class _BoxTuple(tuple):
             return value[children]
         return tuple.__getitem__(self, item)
 
+    def _dotted_helper(self):
+        return _dotted_list_keys(self)
+
     def _comment_store(self, create: bool = True) -> Any:
         store = self.__dict__.get("_box_comments")
         if store is None and create:
@@ -220,6 +223,24 @@ def _get_dot_paths(bx, current=""):
                 yield from handle_dicts(value, f"{paths}[{i}]")
 
     yield from handle_dicts(bx, current)
+
+
+def _dotted_list_keys(items):
+    """The box_dots path of every value in a BoxList or _BoxTuple, relative to it, such as ``"[0].key"``"""
+    keys = []
+    for idx, item in enumerate(items):
+        added = False
+        if isinstance(item, Box):
+            for key in item.keys(dotted=True):
+                keys.append(f"[{idx}].{key}")
+                added = True
+        elif isinstance(item, (box.BoxList, _BoxTuple)):
+            for key in item._dotted_helper():
+                keys.append(f"[{idx}]{key}")
+                added = True
+        if not added:
+            keys.append(f"[{idx}]")
+    return keys
 
 
 def _get_box_config():
@@ -578,7 +599,7 @@ class Box(dict):
                     for sub_key in value.keys(dotted=True):
                         keys.add(f"{key}.{sub_key}")
                         added = True
-                elif isinstance(value, box.BoxList):
+                elif isinstance(value, (box.BoxList, _BoxTuple)):
                     for pos in value._dotted_helper():
                         keys.add(f"{key}{pos}")
                         added = True

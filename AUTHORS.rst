@@ -86,6 +86,7 @@ Code contributions:
 - Ray Tian (Jelly-RayTian)
 - Leo (leo-chen-ai)
 - Abitamim Bharmal (Abitamim)
+- AdamT77
 
 Suggestions and bug reporting:
 
