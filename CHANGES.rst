@@ -14,6 +14,7 @@ Unreleased
 * Fixing a dotted key on a frozen Box with box_dots raising BoxError when its parent already exists while the Box is built or combined, e.g. frozen Box | {"n.x": 2} where n is a nested Box
 * Fixing an unfrozen Box given a frozen BoxList, e.g. by Box(frozen_box), unfrozen | frozen, unfrozen + frozen or update(), sharing that list and unfreezing it in place, so the frozen Box could be changed. The unfrozen Box now gets its own copy
 * Fixing set_comment accepting characters YAML doesn't allow in a document (C1 control characters such as \x80 or \x9b, lone surrogates, U+FFFE and U+FFFF), so to_yaml wrote YAML that could not be loaded again. They are now rejected with BoxValueError like the other control characters (thanks to Marco)
+* Fixing a default_box_create_on_get lookup of a missing box_dots list path such as box["l[0]"] storing the default under an empty-string key ({"l": {"": [{}]}}) instead of creating a list as assignment does ({"l": [{}]}) (thanks to Allyson Santos)
 
 Version 8.1.0
 -------------
