@@ -243,6 +243,20 @@ class TestBoxList:
         assert sliced["[1].b"] == 2
         assert type(sliced[0]) is Box
 
+    def test_slice_shares_items_with_the_list(self):
+        bl = BoxList([{"a": 1}, {"b": 2}], box_dots=True)
+        sliced = bl[1:]
+        assert sliced[0] is bl[1]
+        sliced[0]["b"] = 3
+        assert bl[1]["b"] == 3
+
+    def test_slice_shares_nested_lists_with_the_list(self):
+        bl = BoxList([[1], [2]])
+        sliced = bl[1:]
+        assert sliced[0] is bl[1]
+        sliced[0].append(3)
+        assert bl[1] == [2, 3]
+
     def test_slice_of_frozen_box_list_stays_frozen(self):
         frozen = BoxList([1, 2, 3], frozen_box=True)
         sliced = frozen[0:2]

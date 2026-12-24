@@ -93,7 +93,10 @@ class BoxList(list):
                     raise BoxTypeError(f"Cannot numpy-style indexing on {type(result).__name__}.")
             return result
         if isinstance(item, slice):
-            out = self.__class__((x for x in list.__getitem__(self, item)), **self.box_options)
+            # A slice shares its items with the list, as a list slice does, so build the
+            # result without _convert, which would copy every dict and list it is given.
+            out = self.__class__(**self.box_options)
+            list.extend(out, list.__getitem__(self, item))
             self._comment_slice_get(item, out)
             return out
         return super().__getitem__(item)
