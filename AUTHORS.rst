@@ -74,6 +74,18 @@ Code contributions:
 - Nash Aschenbath (Aschenbath)
 - Enes Kartal (EnesKartal)
 - Yash Dhankhar (OnlineBunker)
+- SHANN (SHANNWD)
+- Marco (marco8154)
+- Allyson Santos (allyxzs)
+- Pratyush Deo Singh (pratyushdeosingh)
+- hemreduru
+- mlu007
+- longint2
+- Gambit-Checkmate
+- bulbshalb23
+- Ray Tian (Jelly-RayTian)
+- Leo (leo-chen-ai)
+- Abitamim Bharmal (Abitamim)
 - AdamT77
 
 Suggestions and bug reporting:

@@ -432,6 +432,20 @@ def test_dots_missing_reads_have_no_side_effect_with_create_on_get():
     assert b.to_dict() == {}
 
 
+def test_dots_create_on_get_list_path_creates_a_list():
+    # A missing first segment continued by "[...]" must become a BoxList, as assignment
+    # creates, not a Box holding the list under an empty-string key
+    for path, expected in [
+        ("l[0]", {"l": [{}]}),
+        ("l[0].x", {"l": [{"x": {}}]}),
+        ("l[2]", {"l": [None, None, {}]}),
+    ]:
+        b = Box(box_dots=True, default_box=True, default_box_create_on_get=True)
+        assert b[path] == {}
+        assert b.to_dict() == expected
+        assert isinstance(b["l"], BoxList)
+
+
 def test_dots_list_paths_in_frozen_box():
     b = dots_box(frozen_box=True)
     assert b["l[0].x"] == 1
@@ -725,6 +739,18 @@ def test_add_copies_comments_of_both_lists_and_document():
     for index in range(len(out)):
         assert out.get_comment(index) == {"eol": f"c{index % len(left)}"}
     assert (left + [{"id": NEW}]).get_comment(len(left)) is None
+
+
+def test_extend_copies_item_comments_only():
+    left = BoxList(["a"])
+    right = BoxList(["b"])
+    right.set_comment(None, "source")
+    right.set_comment(0, "second")
+    left += right
+    assert left.get_comment(1) == {"eol": "second"}
+    assert left.get_comment() is None
+    left.extend(left)
+    assert left.get_comment(3) == {"eol": "second"}
 
 
 def test_mul_copies_document_comments():

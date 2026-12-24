@@ -129,6 +129,27 @@ class TestBox:
         assert "big_camel" not in bx1
         assert len(bx1.keys()) == 0
 
+    def test_camel_killer_contains_get_pop_setdefault(self):
+        # __getitem__ accepts the original CamelCase spelling, so the
+        # membership-based dict methods must accept it too.
+        bx = Box({"NewKey": 1}, camel_killer_box=True)
+        assert list(bx.keys()) == ["new_key"]
+        assert "NewKey" in bx
+        assert "new_key" in bx
+        assert "MissingKey" not in bx
+        assert bx.get("NewKey") == 1
+        assert bx.get("NewKey", 99) == 1
+        assert bx.get("MissingKey", 99) == 99
+        assert bx.setdefault("NewKey", 99) == 1
+        assert bx == {"new_key": 1}
+        assert bx.pop("NewKey") == 1
+        assert bx == {}
+
+        bx = Box({"NewKey": {"InnerKey": 1}}, camel_killer_box=True, box_dots=True)
+        assert "NewKey.InnerKey" in bx
+        assert "NewKey.MissingKey" not in bx
+        assert bx.get("NewKey.InnerKey") == 1
+
     def test_recursive_tuples(self):
         out = _recursive_tuples(
             ({"test": "a"}, ({"second": "b"}, {"third": "c"}, ("fourth",))), dict, recreate_tuples=True
