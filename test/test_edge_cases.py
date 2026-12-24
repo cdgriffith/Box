@@ -460,6 +460,18 @@ class TestConversionBox:
         assert bx.to_dict() == {"describe": 1, "label": 2}
         assert bx.describe() == "method"
 
+    @pytest.mark.parametrize("box_class", [SBox, DDBox])
+    def test_shorthand_box_protects_the_same_names_as_box(self, box_class):
+        names = ["merge_update", "get_comment", "set_comment", "del_comment"]
+        names += ["to_msgpack", "from_msgpack", "to_toon", "from_toon"]
+        for name in names:
+            bx = box_class()
+            with pytest.raises(BoxKeyError, match="protected"):
+                setattr(bx, name, 1)
+            with pytest.raises(BoxKeyError, match="protected"):
+                delattr(bx, name)
+            assert bx.to_dict() == {}
+
 
 class TestFrozen:
     def test_hash_equality_and_unhashable_mutable(self):

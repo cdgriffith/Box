@@ -1,5 +1,10 @@
 Changelog
 
+Version 8.3.1
+-------------
+
+* Fixing SBox and DDBox not protecting merge_update, get_comment, set_comment, del_comment, to_msgpack, from_msgpack, to_toon and from_toon: setting one as an attribute now raises BoxKeyError as on Box, previously it stored a key that attribute access could not reach (thanks to Karim Masmoudi)
+
 Version 8.3.0
 -------------
 
