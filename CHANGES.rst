@@ -1,7 +1,7 @@
 Changelog
 
-Unreleased
-----------
+Version 8.2.0
+-------------
 
 * Adding a `maintainer-check` Claude Code skill for triaging new PRs, issues and comments, security reviewing outside PRs before their CI runs, and planning releases
 * Adding ty 1.4.0 type checking to CI and pre-commit, next to mypy
