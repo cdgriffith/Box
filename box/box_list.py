@@ -83,7 +83,7 @@ class BoxList(list):
             children = item[len(list_pos.group()) :].lstrip(".")
             if _ignore_default and isinstance(value, (box.Box, BoxList)):
                 return value.__getitem__(children, _ignore_default=True)
-            return value.__getitem__(children)
+            return value[children]
         if isinstance(item, tuple):
             result = self
             for idx in item:
