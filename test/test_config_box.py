@@ -83,3 +83,12 @@ class TestConfigBox:
         assert cns.float("a.b", 0.1) == 1.5
         assert cns.list("camel_case", ["z"]) == ["x", "y"]
         assert cns.int("a.missing", 3) == 3
+
+
+def test_merge_with_camel_killer_box_stores_the_converted_key():
+    box = ConfigBox({"Host": 1, "MyKey": 2}, camel_killer_box=True)
+
+    assert (box + {"HOST": 9, "MY_KEY": 8}).to_dict() == {"host": 9, "my_key": 8}
+
+    box.merge_update({"HOST": 9, "MY_KEY": 8})
+    assert box.to_dict() == {"host": 9, "my_key": 8}

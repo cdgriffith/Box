@@ -5,7 +5,7 @@ from __future__ import annotations
 import builtins
 
 # The private helpers are left out of the shipped .pyi stubs, which type checkers read instead of this source
-from box.box import Box, _parse_box_dots  # ty: ignore[missing-module-member]
+from box.box import Box, _camel_killer, _parse_box_dots  # ty: ignore[missing-module-member]
 from box.exceptions import BoxError, BoxTypeError
 
 
@@ -247,7 +247,11 @@ class ConfigBox(Box):
         else:
             incoming = []
         incoming.extend(k for k in kwargs if k not in ("box_merge_lists", "_force_unfrozen"))
+        # camel_killer_box stores keys converted, so that is the spelling to move to
+        camel_killer = self._box_config["camel_killer_box"] and not self._box_config["camel_killer_box_keep_keys"]
         for k in incoming:
+            if camel_killer and isinstance(k, str):
+                k = _camel_killer(k)
             self._ci_take_over(k, keep_value=True)
         return super().merge_update(*args, **kwargs)
 

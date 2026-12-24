@@ -1,5 +1,10 @@
 Changelog
 
+Unreleased
+----------
+
+* Fixing ConfigBox merge_update() and + with camel_killer_box storing a key in the incoming spelling, e.g. "HOST", instead of the converted one, "host"
+
 Version 8.2.0
 -------------
 
