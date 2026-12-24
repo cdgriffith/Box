@@ -74,6 +74,11 @@ Code contributions:
 - Nash Aschenbath (Aschenbath)
 - Enes Kartal (EnesKartal)
 - Yash Dhankhar (OnlineBunker)
+- SHANN (SHANNWD)
+- Marco (marco8154)
+- Allyson Santos (allyxzs)
+- Pratyush Deo Singh (pratyushdeosingh)
+- hemreduru
 - mlu007
 
 Suggestions and bug reporting:
