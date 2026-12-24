@@ -470,6 +470,18 @@ class TestBoxList:
         with pytest.raises(BoxError):
             data.to_csv(file)
 
+    def test_csv_empty_and_missing_input(self):
+        with pytest.raises(BoxError, match="at least one dictionary"):
+            BoxList([]).to_csv()
+        with pytest.raises(BoxError, match="same dictionary structure"):
+            BoxList([1, 2]).to_csv()
+        with pytest.raises(BoxError, match="same dictionary structure"):
+            BoxList([{"a": 1}, 2]).to_csv()
+        with pytest.raises(BoxError, match="requires a string or filename"):
+            BoxList.from_csv("")
+        with pytest.raises(BoxError, match="requires a string or filename"):
+            BoxList.from_csv()
+
     def test_toon_strings(self):
         bl = BoxList([{"item": 1, "name": "test"}, {"item": 2, "name": "two"}])
         toon_str = bl.to_toon()

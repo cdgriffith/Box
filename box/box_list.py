@@ -39,6 +39,16 @@ _list_pos_re = re.compile(r"\[(\d+)\]")
 _comment_index_re = re.compile(r"\[(-?\d+)\]")  # the comment API also takes negative indexes
 
 
+def _normalize_slice(key: slice) -> slice:
+    # Resolve in list's order so data and comment updates share the same bounds.
+    step = operator.index(key.step) if key.step is not None else None
+    if step == 0:
+        raise ValueError("slice step cannot be zero")
+    start = operator.index(key.start) if key.start is not None else None
+    stop = operator.index(key.stop) if key.stop is not None else None
+    return slice(start, stop, step)
+
+
 class BoxList(list):
     """
     Drop in replacement of list, that converts added objects to Box or BoxList
@@ -83,7 +93,7 @@ class BoxList(list):
             children = item[len(list_pos.group()) :].lstrip(".")
             if _ignore_default and isinstance(value, (box.Box, BoxList)):
                 return value.__getitem__(children, _ignore_default=True)
-            return value.__getitem__(children)
+            return value[children]
         if isinstance(item, tuple):
             result = self
             for idx in item:
@@ -106,7 +116,9 @@ class BoxList(list):
                 return self.__delitem__(pos)
             if hasattr(self[pos], "__delitem__"):
                 return self[pos].__delitem__(key[len(list_pos.group()) :].lstrip("."))
-        if not isinstance(key, slice) and hasattr(type(key), "__index__"):
+        if isinstance(key, slice) and self.__dict__.get("_box_comments"):
+            key = _normalize_slice(key)
+        elif not isinstance(key, slice) and hasattr(type(key), "__index__"):
             key = operator.index(key)
         length = len(self)
         super().__delitem__(key)
@@ -138,6 +150,8 @@ class BoxList(list):
                     super().__setitem__(pos, self.box_options.get("box_class")(**self.box_options))  # ty: ignore[not-callable]
             return super().__getitem__(pos).__setitem__(children, value)
         if isinstance(key, slice):
+            if self.__dict__.get("_box_comments"):
+                key = _normalize_slice(key)
 
             def converted_items():
                 for item in value:
@@ -217,10 +231,12 @@ class BoxList(list):
 
     def extend(self, iterable):
         self._comment_check_frozen()
-        if iterable is self:
-            iterable = list(self)
-        for item in iterable:
+        offset = len(self)
+        items = list(self) if iterable is self else iterable
+        for item in items:
             self.append(item)
+        if isinstance(iterable, BoxList):
+            iterable._comment_copy_to(self, offset=offset, document=False)
 
     def insert(self, index, p_object):
         self._comment_check_frozen()
