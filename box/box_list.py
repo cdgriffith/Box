@@ -217,10 +217,12 @@ class BoxList(list):
 
     def extend(self, iterable):
         self._comment_check_frozen()
-        if iterable is self:
-            iterable = list(self)
-        for item in iterable:
+        offset = len(self)
+        items = list(self) if iterable is self else iterable
+        for item in items:
             self.append(item)
+        if isinstance(iterable, BoxList):
+            iterable._comment_copy_to(self, offset=offset, document=False)
 
     def insert(self, index, p_object):
         self._comment_check_frozen()
