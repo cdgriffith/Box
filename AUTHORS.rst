@@ -74,6 +74,14 @@ Code contributions:
 - Nash Aschenbath (Aschenbath)
 - Enes Kartal (EnesKartal)
 - Yash Dhankhar (OnlineBunker)
+- SHANN (SHANNWD)
+- Marco (marco8154)
+- Allyson Santos (allyxzs)
+- Pratyush Deo Singh (pratyushdeosingh)
+- hemreduru
+- mlu007
+- longint2
+- Gambit-Checkmate
 
 Suggestions and bug reporting:
 
@@ -141,4 +149,3 @@ Suggestions and bug reporting:
 
 - Mrunmayee Daware (Mrun25)
 - Peter Olkhovets (peterolkhov)
-- Gambit-Checkmate (with OpenAI Codex GPT-6 assistance)
