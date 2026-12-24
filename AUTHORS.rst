@@ -82,6 +82,7 @@ Code contributions:
 - mlu007
 - longint2
 - Gambit-Checkmate
+- bulbshalb23
 
 Suggestions and bug reporting:
 

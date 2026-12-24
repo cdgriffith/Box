@@ -530,16 +530,26 @@ class Box(dict):
 
     def __contains__(self, item):
         in_me = super().__contains__(item)
-        if not self._box_config["box_dots"] or not isinstance(item, str):
-            return in_me
         if in_me:
             return True
+        if not isinstance(item, str):
+            return False
+        # camel_killer_box renames keys on the way in, and __getitem__ maps the
+        # original spelling back, so membership must accept it too. get(),
+        # pop() and setdefault() all test membership first.
+        if self.__camel_destructive() and super().__contains__(_camel_killer(item)):
+            return True
+        if not self._box_config["box_dots"]:
+            return False
         if not self.__process_dotted_key(item):
             return False
         first_item, children = _parse_box_dots(self, item)
         first_item = self.__dots_int_key(first_item)
         if not super().__contains__(first_item):
-            return False
+            if self.__camel_destructive() and super().__contains__(_camel_killer(first_item)):
+                first_item = _camel_killer(first_item)
+            else:
+                return False
         it = self[first_item]
         if isinstance(it, Box):
             return it.__dots_int_key(children) in it
