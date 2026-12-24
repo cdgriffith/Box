@@ -791,6 +791,51 @@ a.b: c
             assert bx[key] == "value"
             assert bx.to_dict() == {"some_key": [{"inner_key": "value"}], "other_key": {"inner_key": "value"}}
 
+    @pytest.mark.parametrize("default_box", [False, True])
+    @pytest.mark.parametrize("conversion_box", [False, True])
+    def test_camel_killer_box_dotted_write(self, default_box, conversion_box):
+        bx = Box(
+            {"someKey": [{"innerKey": 1}], "otherKey": {"innerKey": 1}},
+            camel_killer_box=True,
+            box_dots=True,
+            default_box=default_box,
+            conversion_box=conversion_box,
+        )
+        bx["someKey[0].innerKey"] = 2
+        bx["OtherKey.InnerKey"] = 3
+        bx.update({"otherKey.newKey": 4})
+        assert bx.setdefault("otherKey.lastKey", 5) == 5
+        assert bx.to_dict() == {
+            "some_key": [{"inner_key": 2}],
+            "other_key": {"inner_key": 3, "new_key": 4, "last_key": 5},
+        }
+
+    def test_camel_killer_box_dotted_write_missing_parent(self):
+        bx = Box(camel_killer_box=True, box_dots=True)
+        with pytest.raises(BoxKeyError):
+            bx["someKey.innerKey"] = 1
+        assert bx == {}
+
+        bx = Box({"someKey.innerKey": 1}, camel_killer_box=True, box_dots=True, default_box=True)
+        bx["listKey[0].innerKey"] = 2
+        assert bx.to_dict() == {"some_key": {"inner_key": 1}, "list_key": [{"inner_key": 2}]}
+
+    def test_camel_killer_box_default_box_stored_key(self):
+        bx = Box(camel_killer_box=True, default_box=True)
+        bx.someKey.innerKey = 1
+        assert bx.to_dict() == {"some_key": {"inner_key": 1}}
+        assert bx.some_key.inner_key == 1
+
+        bx = Box(camel_killer_box=True, default_box=True, box_dots=True, default_box_create_on_get=True)
+        assert bx.someKey is bx.some_key
+        bx["otherKey.innerKey"]
+        assert bx.to_dict() == {"some_key": {}, "other_key": {"inner_key": {}}}
+
+    def test_camel_killer_box_keep_keys_dotted_write(self):
+        bx = Box(camel_killer_box=True, camel_killer_box_keep_keys=True, box_dots=True, default_box=True)
+        bx["someKey.innerKey"] = 1
+        assert bx.to_dict() == {"someKey": {"innerKey": 1}}
+
     @pytest.mark.parametrize("camel_killer_box, box_dots", [(False, True), (True, False)])
     def test_camel_killer_box_dotted_lookup_disabled(self, camel_killer_box, box_dots):
         bx = Box({"some_key": {"inner_key": "value"}}, camel_killer_box=camel_killer_box, box_dots=box_dots)

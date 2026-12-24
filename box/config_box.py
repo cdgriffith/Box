@@ -5,7 +5,7 @@ from __future__ import annotations
 import builtins
 
 # The private helpers are left out of the shipped .pyi stubs, which type checkers read instead of this source
-from box.box import Box, _parse_box_dots  # ty: ignore[missing-module-member]
+from box.box import Box, _camel_killer, _parse_box_dots  # ty: ignore[missing-module-member]
 from box.exceptions import BoxError, BoxTypeError
 
 
@@ -110,6 +110,13 @@ class ConfigBox(Box):
             # Something besides `key` changed (for example a dotted write), rebuild on next use
             config["__ci_index"] = None
 
+    def _ci_stored(self, key):
+        """The spelling a written `key` ends up with: camel_killer_box stores str keys converted."""
+        config = self._box_config
+        if isinstance(key, str) and config["camel_killer_box"] and not config["camel_killer_box_keep_keys"]:
+            return _camel_killer(key)
+        return key
+
     def _ci_check_frozen(self):
         if (
             self._box_config["frozen_box"]
@@ -135,7 +142,8 @@ class ConfigBox(Box):
         comments = self._box_config.get("__comments")
         moved_comment = bool(comments) and existing in comments
         if moved_comment:
-            comments[key] = comments.pop(existing)  # the comment stays with the key under its new spelling
+            # The comment stays with the key under its new spelling
+            comments[self._ci_stored(key)] = comments.pop(existing)
         value = dict.__getitem__(self, existing)
         len_before = dict.__len__(self)
         dict.__delitem__(self, existing)
@@ -155,7 +163,7 @@ class ConfigBox(Box):
 
         def undo():
             if moved_comment:
-                comments[existing] = comments.pop(key)
+                comments[existing] = comments.pop(self._ci_stored(key))
             restore_len = dict.__len__(self)
             if self._box_config["conversion_box"]:
                 self._box_config["__safe_keys"][self._safe_attr(existing)] = existing
@@ -248,7 +256,7 @@ class ConfigBox(Box):
             incoming = []
         incoming.extend(k for k in kwargs if k not in ("box_merge_lists", "_force_unfrozen"))
         for k in incoming:
-            self._ci_take_over(k, keep_value=True)
+            self._ci_take_over(self._ci_stored(k), keep_value=True)
         return super().merge_update(*args, **kwargs)
 
     def _flush_pending_parent(self):

@@ -1,5 +1,16 @@
 Changelog
 
+Version 8.3.0
+-------------
+
+* Fixing ConfigBox with camel_killer_box losing the comment of a key written in another case, for example box["HOST"] = 1 over a commented "host"
+
+Behavior changes
+
+* Fixing camel_killer_box with box_dots not finding the stored key when writing with its original spelling: box["NewKey.x"] = 1 now changes box.new_key.x, previously it raised BoxKeyError, or added a second "NewKey" key with default_box. update(), merge_update(), setdefault() and the constructor had the same problem (thanks to Dipak Chaudhari)
+* Fixing default_box storing a missing key under its original spelling with camel_killer_box: box.NewKey.x = 1 now gives {"new_key": {"x": 1}}, previously {"NewKey": {"x": 1}} and box.new_key was still empty. The same goes for default_box_create_on_get (thanks to Dipak Chaudhari)
+* Fixing ConfigBox merge_update() and + storing a key in the incoming spelling with camel_killer_box: ConfigBox({"Host": 1}, camel_killer_box=True) + {"HOST": 9} now gives {"host": 9}, previously {"HOST": 9} (thanks to Saiyam Verma)
+
 Version 8.2.0
 -------------
 

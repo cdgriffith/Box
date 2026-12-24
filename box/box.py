@@ -696,6 +696,12 @@ class Box(dict):
         """camel_killer_box renames keys to snake_case unless camel_killer_box_keep_keys is set"""
         return self._box_config["camel_killer_box"] and not self._box_config["camel_killer_box_keep_keys"]
 
+    def __stored_key(self, key):
+        """The key a new or existing item is stored under, camel_killer_box renames str keys that aren't there"""
+        if isinstance(key, str) and self.__camel_destructive() and not dict.__contains__(self, key):
+            return _camel_killer(key)
+        return key
+
     def __process_dotted_key(self, item):
         if self._box_config["box_dots"] and isinstance(item, str):
             return ("[" in item) or (
@@ -746,6 +752,7 @@ class Box(dict):
         if self._box_config["default_box_create_on_get"]:
             if self.__process_dotted_key(item):
                 first_item, children = _parse_box_dots(self, item)
+                first_item = self.__stored_key(first_item)
                 # An existing first_item only gets here when its value can't be looked into
                 # (for example an int), so there is nowhere to store the default
                 if first_item not in self.keys():
@@ -760,12 +767,12 @@ class Box(dict):
                     super().__setitem__(first_item, container)
                     self[first_item].__setitem__(children, value)
             else:
-                super().__setitem__(item, value)
+                super().__setitem__(self.__stored_key(item), value)
         elif isinstance(value, Box) and not self.__process_dotted_key(item):
             # Lookups stay ephemeral, but a later assignment on this child
             # should create the missing parent keys (see _flush_pending_parent).
             # A strong reference is required: intermediate ephemeral parents are otherwise garbage collected.
-            value._box_config["__pending_parent"] = (self, item)
+            value._box_config["__pending_parent"] = (self, self.__stored_key(item))
         return value
 
     def __box_config(self, extra_namespace: Any = NO_NAMESPACE) -> dict:
@@ -1018,7 +1025,7 @@ class Box(dict):
             raise BoxError("Box is frozen")
         if self.__process_dotted_key(key):
             first_item, children = _parse_box_dots(self, key)
-            first_item = self.__dots_int_key(first_item)
+            first_item = self.__stored_key(self.__dots_int_key(first_item))
             if first_item in self.keys():
                 child = self[first_item]
                 if isinstance(child, Box):
@@ -1037,9 +1044,7 @@ class Box(dict):
             else:
                 raise BoxKeyError(f"'{self.__class__}' object has no attribute {first_item}")
         value = self.__recast(key, value)
-        if key not in self.keys() and self.__camel_destructive():
-            if isinstance(key, str):
-                key = _camel_killer(key)
+        key = self.__stored_key(key)
         if self._box_config["conversion_box"] and self._box_config["box_duplicates"] != "ignore":
             self._conversion_checks(key)
         self.__convert_and_store(key, value)
