@@ -87,6 +87,7 @@ Code contributions:
 - Leo (leo-chen-ai)
 - Abitamim Bharmal (Abitamim)
 - AdamT77
+- Turkish (TurkishTM)
 
 Suggestions and bug reporting:
 

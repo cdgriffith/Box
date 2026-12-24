@@ -225,6 +225,78 @@ class TestBoxList:
             copied.append(3)
         assert hash(copied) == hash(frozen)
 
+    @pytest.mark.parametrize(
+        "selection",
+        [slice(0, 2), slice(1, None), slice(None, None, -1), slice(None, None, 2), slice(-2, None), slice(2, 2)],
+    )
+    def test_slice_returns_a_box_list(self, selection):
+        bl = BoxList([{"a": 1}, {"b": 2}, {"c": 3}], box_dots=True)
+        sliced = bl[selection]
+        assert type(sliced) is BoxList
+        assert sliced == list.__getitem__(bl, selection)
+        assert sliced is not bl
+
+    def test_slice_keeps_box_options(self):
+        bl = BoxList([{"a": 1}, {"b": 2}], box_dots=True)
+        sliced = bl[0:2]
+        assert sliced.box_options.get("box_dots") is True
+        assert sliced["[1].b"] == 2
+        assert type(sliced[0]) is Box
+
+    def test_slice_shares_items_with_the_list(self):
+        bl = BoxList([{"a": 1}, {"b": 2}], box_dots=True)
+        sliced = bl[1:]
+        assert sliced[0] is bl[1]
+        sliced[0]["b"] = 3
+        assert bl[1]["b"] == 3
+
+    def test_slice_shares_nested_lists_with_the_list(self):
+        bl = BoxList([[1], [2]])
+        sliced = bl[1:]
+        assert sliced[0] is bl[1]
+        sliced[0].append(3)
+        assert bl[1] == [2, 3]
+
+    def test_slice_of_frozen_box_list_stays_frozen(self):
+        frozen = BoxList([1, 2, 3], frozen_box=True)
+        sliced = frozen[0:2]
+        assert type(sliced) is BoxList
+        assert sliced.box_options.get("frozen_box") is True
+        with pytest.raises(BoxError):
+            sliced.append(4)
+
+    def test_slice_keeps_item_comments(self):
+        bl = BoxList([1, 2, 3])
+        for index, text in enumerate(["first", "second", "third"]):
+            bl.set_comment(index, text)
+        assert [bl[1:].get_comment(i) for i in range(2)] == [{"eol": "second"}, {"eol": "third"}]
+        assert [bl[::-1].get_comment(i) for i in range(3)] == [{"eol": "third"}, {"eol": "second"}, {"eol": "first"}]
+        assert [bl[::2].get_comment(i) for i in range(2)] == [{"eol": "first"}, {"eol": "third"}]
+
+    def test_slice_carries_document_comments(self):
+        bl = BoxList([1, 2, 3])
+        bl.set_comment(None, "header", position="start")
+        bl.set_comment(None, "footer", position="end")
+        bl.set_comment(1, "second")
+        full = bl[:]
+        copied = bl.copy()
+        assert full.get_comment(None) == copied.get_comment(None) == {"start": "header", "end": "footer"}
+        assert full.get_comment(1) == copied.get_comment(1) == {"eol": "second"}
+        assert full.__dict__ == copied.__dict__
+        assert bl[1:].get_comment(None) == {"start": "header", "end": "footer"}
+
+    def test_empty_slice_has_no_comments(self):
+        bl = BoxList([1, 2])
+        bl.set_comment(0, "first")
+        assert list(bl[2:2]) == []
+        assert bl[2:2].__dict__.get("_box_comments") is None
+
+    def test_slice_keeps_the_box_list_subclass(self):
+        class CustomList(BoxList):
+            pass
+
+        assert type(CustomList([1, 2, 3])[0:2]) is CustomList
+
     @pytest.mark.parametrize("index", [0, -1, "[0]", "[1]"])
     @pytest.mark.parametrize("container", ["mapping", "sequence"])
     def test_assigned_containers_are_converted(self, index, container):

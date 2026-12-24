@@ -28,6 +28,7 @@ Behavior changes
 * Fixing #397 camel_killer_box membership tests ignoring the original spelling: "NewKey" in Box({"NewKey": 1}, camel_killer_box=True) is now True, previously False. get() now finds the value, pop() removes it and setdefault() no longer overwrites it, also for the first segment of a box_dots path (thanks to bulbshalb23)
 * Fixing an empty YAML sequence loading as a Box: box_from_string("[]", string_type="yaml") now returns a BoxList, previously an empty Box. Box.from_yaml("[]"), BoxList.from_yaml("{}") and scalar documents such as false or 0 now raise BoxError, previously they returned an empty container (thanks to Abitamim Bharmal)
 * Fixing keys(dotted=True) and items(dotted=True) not listing the paths inside a frozen Box's lists: Box({"a": [{"x": 1}]}, box_dots=True, frozen_box=True).keys(dotted=True) now gives ["a[0].x"], previously ["a"]. Tuples converted by modify_tuples_box are listed the same way (thanks to AdamT77)
+* Fixing slicing a BoxList returning a plain list, losing its box_options (box_dots, frozen_box) and its comments, while copy(), + and * already kept them: BoxList([1, 2, 3])[1:] is now a BoxList with the same options, the comments of the items it selects and the document comments, previously a plain list. The items are still the same objects as in the list, and a slice of a frozen BoxList is now frozen (thanks to Turkish)
 
 Version 8.1.0
 -------------
