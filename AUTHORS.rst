@@ -5,7 +5,6 @@ reporting, all input is greatly appreciated!
 
 Code contributions:
 
-- Ray Tian (Jelly-RayTian)
 - Mayank Dhingra (mayankdhingra02)
 - Alexandre Bertho (alexbertho)
 - parijat1222q
@@ -75,6 +74,16 @@ Code contributions:
 - Nash Aschenbath (Aschenbath)
 - Enes Kartal (EnesKartal)
 - Yash Dhankhar (OnlineBunker)
+- SHANN (SHANNWD)
+- Marco (marco8154)
+- Allyson Santos (allyxzs)
+- Pratyush Deo Singh (pratyushdeosingh)
+- hemreduru
+- mlu007
+- longint2
+- Gambit-Checkmate
+- bulbshalb23
+- Ray Tian (Jelly-RayTian)
 
 Suggestions and bug reporting:
 

@@ -292,6 +292,14 @@ class TestBoxDots:
             assert bx[key] is not None
             assert key in bx, key
 
+    @pytest.mark.parametrize("value", [None, 42])
+    def test_dotted_lookup_past_scalar_list_item(self, value):
+        bx = Box({"a": [value, {"x": 1}]}, box_dots=True)
+        assert "a[0]" in bx
+        assert "a[0].x" not in bx
+        assert bx.get("a[0].x", "missing") == "missing"
+        assert bx.get("a[1].x") == 1
+
     def test_get_agrees_with_getitem_for_list_paths(self):
         bx = Box({"a": [{"x": 1}]}, box_dots=True)
         assert bx["a[0].x"] == 1

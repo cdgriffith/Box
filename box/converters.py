@@ -438,6 +438,6 @@ def _from_csv(
     if not filename:
         raise BoxError("from_csv requires a string or filename")
     _exists(filename)
-    with open(filename, "r", encoding=encoding, errors=errors, newline="") as f:  # type: ignore
+    with open(filename, "r", encoding=encoding, errors=errors, newline="") as f:
         reader = csv.DictReader(f, **kwargs)
         return [row for row in reader]
