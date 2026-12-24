@@ -20,6 +20,10 @@ Unreleased
 * Fixing BoxList slice assignment and deletion evaluating index objects twice when the list has item comments, which could raise after changing the list and leave comments at the wrong positions (thanks to longint2)
 * Fixing dotted membership checks and Box.get() raising AttributeError when a path continues past a list item such as None or an integer. Indexing such a path directly now raises TypeError (thanks to mlu007)
 
+Behavior changes
+
+* Fixing #385 get() and setdefault() converting an explicit dict or list default whose type is in box_intact_types. Box(box_intact_types=(dict,)).get("missing", value) now returns value itself, previously a new Box (thanks to Gambit-Checkmate)
+
 Version 8.1.0
 -------------
 
