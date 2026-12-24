@@ -476,7 +476,7 @@ class Box(dict):
             self.update(other)
         return self
 
-    def __ior__(self, other: Mapping[Any, Any]):  # type: ignore[override]
+    def __ior__(self, other: Mapping[Any, Any]):  # type: ignore[override]  # ty: ignore[incompatible-method-override]
         if not isinstance(other, dict):
             raise BoxTypeError("Box can only merge two boxes or a box and a dictionary.")
         self.update(other)

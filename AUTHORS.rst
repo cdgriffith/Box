@@ -5,7 +5,6 @@ reporting, all input is greatly appreciated!
 
 Code contributions:
 
-- (shanwd)
 - Mayank Dhingra (mayankdhingra02)
 - Alexandre Bertho (alexbertho)
 - parijat1222q
@@ -75,6 +74,7 @@ Code contributions:
 - Nash Aschenbath (Aschenbath)
 - Enes Kartal (EnesKartal)
 - Yash Dhankhar (OnlineBunker)
+- SHANN (SHANNWD)
 
 Suggestions and bug reporting:
 

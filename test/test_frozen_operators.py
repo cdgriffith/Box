@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from box import Box, BoxError, ConfigBox
@@ -148,7 +150,7 @@ def test_frozen_union_creates_missing_dotted_parents(box_class, reverse, key):
 
 @pytest.mark.parametrize("key", ["a.b", "a.b.c"])
 def test_frozen_dotted_default_box_creates_missing_parents(key):
-    options = {"frozen_box": True, "box_dots": True, "default_box": True}
+    options: dict[str, Any] = {"frozen_box": True, "box_dots": True, "default_box": True}
     constructed = Box({key: 1}, **options)
     added = {key: 1} + Box({"z": 1}, **options)
 
@@ -192,7 +194,7 @@ def test_unfrozen_box_copies_frozen_box_list(operation):
 
 @pytest.mark.parametrize("operation", ["union", "add", "constructor"])
 def test_frozen_dotted_write_into_existing_child(operation):
-    options = {"frozen_box": True, "box_dots": True, "default_box": True}
+    options: dict[str, Any] = {"frozen_box": True, "box_dots": True, "default_box": True}
     original = Box({"z": 1, "n": {"m": 1}}, **options)
     if operation == "union":
         result = original | {"n.x": 2}

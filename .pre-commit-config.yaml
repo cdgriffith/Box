@@ -41,6 +41,12 @@ repos:
       language: system
       pass_filenames: false
       always_run: true
+    - id: ty
+      name: ty
+      entry: uv run --group dev ty check
+      language: system
+      types: [python]
+      pass_filenames: false
 
 - repo: https://github.com/pre-commit/mirrors-mypy
   rev: 'v2.4.1'
