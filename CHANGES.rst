@@ -26,6 +26,7 @@ Behavior changes
 
 * Fixing #385 get() and setdefault() converting an explicit dict or list default whose type is in box_intact_types. Box(box_intact_types=(dict,)).get("missing", value) now returns value itself, previously a new Box (thanks to Gambit-Checkmate)
 * Fixing #397 camel_killer_box membership tests ignoring the original spelling: "NewKey" in Box({"NewKey": 1}, camel_killer_box=True) is now True, previously False. get() now finds the value, pop() removes it and setdefault() no longer overwrites it, also for the first segment of a box_dots path (thanks to bulbshalb23)
+* Fixing an empty YAML sequence loading as a Box: box_from_string("[]", string_type="yaml") now returns a BoxList, previously an empty Box. Box.from_yaml("[]"), BoxList.from_yaml("{}") and scalar documents such as false or 0 now raise BoxError, previously they returned an empty container (thanks to Abitamim Bharmal)
 
 Version 8.1.0
 -------------

@@ -1509,7 +1509,7 @@ class Box(dict):
             data, comments = _from_yaml_with_comments(
                 yaml_string=yaml_string, filename=filename, encoding=encoding, errors=errors, **kwargs
             )
-            if not data:
+            if data is None:
                 result = cls(**box_args)
             elif not isinstance(data, dict):
                 raise BoxError(f"yaml data not returned as a dictionary but rather a {type(data).__name__}")
