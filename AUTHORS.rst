@@ -77,6 +77,7 @@ Code contributions:
 - SHANN (SHANNWD)
 - Marco (marco8154)
 - Allyson Santos (allyxzs)
+- Pratyush Deo Singh (pratyushdeosingh)
 
 Suggestions and bug reporting:
 

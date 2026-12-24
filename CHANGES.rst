@@ -8,6 +8,7 @@ Unreleased
 * Changing #388 the tests workflow to pin the coverage job's actions to commit SHAs, use a read-only token, not persist checkout credentials, and drop the unused GITHUB_TOKEN from the test step (thanks to rahul05ranjan)
 * Changing the type stubs: `box_dots_exclude` accepts a compiled `re.Pattern`, `BoxList(iterable=None)` is allowed, and `toml_decode_error` is typed as the TOMLDecodeError class, all matching the runtime
 * Changing release builds to skip the uv cache
+* Fixing #392 ConfigBox bool(), int(), float() and list() (and getboolean(), getint(), getfloat()) ignoring an explicit default for a missing key when default_box is on: bool() returned False and the others raised TypeError (thanks to Pratyush Deo Singh)
 * Fixing BoxList.from_csv raising csv.Error on a CSV string that uses carriage returns (\r) as record separators, while the same data from a file worked. CSV strings are now read with newline="" like files, so \r, \n and \r\n record endings all work and line breaks inside quoted fields are kept as is (thanks to Mayank Dhingra)
 * Fixing a union (|) with a frozen Box or ConfigBox leaving the new nested Boxes and BoxLists mutable, so the result could not be hashed, in either operand order (box | dict and dict | box) (thanks to SHANN)
 * Fixing a frozen Box with box_dots and default_box raising BoxError when a dotted key needs a missing parent while the Box is built or combined, e.g. Box({"a.b": 1}, frozen_box=True, box_dots=True, default_box=True), dict + frozen Box and frozen Box + dict
