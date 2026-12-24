@@ -1,8 +1,10 @@
+import builtins
+
 from box.box import Box as Box
 
 class SBox(Box):
     @property
-    def dict(self) -> dict: ...
+    def dict(self) -> builtins.dict: ...
     @property
     def json(self) -> str: ...
     @property

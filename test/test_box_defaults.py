@@ -50,7 +50,7 @@ class TestBoxDefaults:
         assert b._box_config["frozen_box"] is True
         with pytest.raises(BoxError):
             b.a = 2
-        assert DefaultBox._box_resolved_defaults == {"default_box": True}
+        assert DefaultBox._box_resolved_defaults == {"default_box": True}  # ty: ignore[missing-attribute]
 
     def test_unknown_option_is_rejected_at_class_creation(self):
         with pytest.raises(BoxError, match="defualt_box"):
@@ -86,7 +86,7 @@ class TestBoxDefaults:
 
     def test_other_subclasses_unchanged(self):
         assert ConfigBox()._box_config["default_box"] is False
-        assert ConfigBox._box_resolved_defaults == {}
+        assert ConfigBox._box_resolved_defaults == {}  # ty: ignore[missing-attribute]
 
     def test_options_are_not_data(self):
         b = DefaultBox(a=1, box_dots=True)

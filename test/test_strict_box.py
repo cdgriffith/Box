@@ -151,7 +151,7 @@ def test_frozen_and_protected_fields_keep_their_errors():
         settings.unknown = 2
     settings = StrictBox({"update": 1})
     with pytest.raises(BoxKeyError, match="protected"):
-        settings.update = 2
+        settings.update = 2  # ty: ignore[invalid-assignment]
 
 
 @pytest.mark.parametrize(
@@ -264,7 +264,7 @@ def test_readonly_property_getter_is_not_evaluated():
             raise AssertionError("getter must not run during assignment")
 
     with pytest.raises(BoxKeyError):
-        Settings().port = 1234
+        Settings().port = 1234  # ty: ignore[invalid-assignment]
 
 
 def test_inherited_property_setter_and_declared_internal_attribute():

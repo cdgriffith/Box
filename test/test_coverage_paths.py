@@ -10,14 +10,14 @@ import pytest
 import box.converters as converters
 import box.from_file as from_file
 from box import Box, BoxError, BoxKeyError, BoxList, ConfigBox, box_from_file, box_from_string
-from box.box import _parse_box_dots
+from box.box import _parse_box_dots  # ty: ignore[missing-module-member]
 from box.exceptions import BoxTypeError
 
 
 @pytest.fixture
 def fake_ipython(monkeypatch):
     module = types.ModuleType("IPython")
-    module.get_ipython = lambda: object()
+    module.get_ipython = lambda: object()  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, "IPython", module)
     return module
 
@@ -309,8 +309,8 @@ class TestConverterPaths:
     def test_toml_package_writer(self, monkeypatch, tmp_path):
         written = []
         fake_toml = types.ModuleType("toml")
-        fake_toml.dump = lambda obj, f: written.append(obj) or f.write("a = 1\n")
-        fake_toml.dumps = lambda obj: "a = 1\n"
+        fake_toml.dump = lambda obj, f: written.append(obj) or f.write("a = 1\n")  # ty: ignore[missing-attribute]
+        fake_toml.dumps = lambda obj: "a = 1\n"  # ty: ignore[missing-attribute]
         monkeypatch.setattr(converters, "toml_write_library", fake_toml)
         path = tmp_path / "out.toml"
         converters._to_toml({"a": 1}, filename=path)
@@ -320,11 +320,11 @@ class TestConverterPaths:
 
 class TestFromFilePaths:
     def test_toon_files(self, tmp_path):
-        if not from_file.toon_available:
+        if not from_file.toon_available:  # ty: ignore[missing-attribute]
             pytest.skip("toon_format is not installed")
         good = tmp_path / "data.toon"
         Box(a=1, b="x").to_toon(filename=good)
-        assert box_from_file(good).to_dict() == {"a": 1, "b": "x"}
+        assert box_from_file(good).to_dict() == {"a": 1, "b": "x"}  # ty: ignore[missing-union-attribute]
         rows = tmp_path / "rows.toon"
         BoxList([{"a": 1}, {"a": 2}]).to_toon(filename=rows)
         assert box_from_file(rows).to_list() == [{"a": 1}, {"a": 2}]
@@ -357,26 +357,26 @@ class TestFromFilePaths:
             box_from_string("- 1\n- 2\n", string_type="yaml")
 
     def test_box_from_string_json(self):
-        assert box_from_string('{"a": 1}').to_dict() == {"a": 1}
+        assert box_from_string('{"a": 1}').to_dict() == {"a": 1}  # ty: ignore[missing-union-attribute]
         assert box_from_string("[1, 2]").to_list() == [1, 2]
         with pytest.raises(BoxError, match="not JSON"):
             box_from_string("{nope")
 
     def test_box_from_string_toml(self):
-        assert box_from_string("a = 1", string_type="toml").to_dict() == {"a": 1}
+        assert box_from_string("a = 1", string_type="toml").to_dict() == {"a": 1}  # ty: ignore[missing-union-attribute]
         with pytest.raises(BoxError, match="not TOML"):
             box_from_string("= nope", string_type="toml")
 
     def test_box_from_string_yaml(self):
-        assert box_from_string("a: 1", string_type="yaml").to_dict() == {"a": 1}
+        assert box_from_string("a: 1", string_type="yaml").to_dict() == {"a": 1}  # ty: ignore[missing-union-attribute]
         assert box_from_string("- 1\n- 2\n", string_type="yaml").to_list() == [1, 2]
         with pytest.raises(BoxError, match="not YAML"):
             box_from_string("a: [1", string_type="yaml")
 
     def test_box_from_string_toon(self):
-        if not from_file.toon_available:
+        if not from_file.toon_available:  # ty: ignore[missing-attribute]
             pytest.skip("toon_format is not installed")
-        assert box_from_string(Box(a=1).to_toon(), string_type="toon").to_dict() == {"a": 1}
+        assert box_from_string(Box(a=1).to_toon(), string_type="toon").to_dict() == {"a": 1}  # ty: ignore[missing-union-attribute]
         rows = BoxList([{"a": 1}, {"a": 2}]).to_toon()
         assert box_from_string(rows, string_type="toon").to_list() == [{"a": 1}, {"a": 2}]
         with pytest.raises(BoxError, match="not TOON"):
