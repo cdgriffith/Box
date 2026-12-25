@@ -45,6 +45,9 @@ class ConfigBox(Box):
     # sync with. Writes and deletes made through ConfigBox keep the index current. Any other
     # write (Box internals storing directly on the dict) changes the size, which makes the next
     # lookup rebuild the index.
+    #
+    # `__ci_safe` does the same for attributes that stand for another key, such as max_retries for
+    # "max-retries". It is only built once such an attribute is looked up in another case.
 
     def _ci_index(self):
         config = self._box_config
@@ -56,6 +59,7 @@ class ConfigBox(Box):
                     index[key.lower()] = key
             config["__ci_index"] = index
             config["__ci_len"] = dict.__len__(self)
+            config["__ci_safe"] = None
         return index
 
     def _ci_key(self, key):
@@ -87,6 +91,19 @@ class ConfigBox(Box):
                 return f"{found}{rest}" if rest.startswith("[") else f"{found}.{rest}"
         return key
 
+    def _safe_lookup(self, attr):
+        """Match an attribute such as max_retries for the key "max-retries" ignoring case, an exact match wins."""
+        safe_key = super()._safe_lookup(attr)  # ty: ignore[missing-attribute]
+        config = self._box_config
+        if safe_key in config["__safe_keys"] or self._ci_key(attr) is not None or hasattr(type(self), attr):
+            return safe_key
+        # The _ci_key miss went through _ci_index, which drops an outdated __ci_safe
+        safe_index = config.get("__ci_safe")
+        if safe_index is None:
+            safe_index = {safe.lower(): safe for safe, key in config["__safe_keys"].items() if isinstance(key, str)}
+            config["__ci_safe"] = safe_index
+        return safe_index.get(safe_key.lower(), safe_key)
+
     def _ci_after_write(self, key, len_before, was_present):
         """Update the index after `key` was written or deleted through ConfigBox."""
         config = self._box_config
@@ -101,8 +118,13 @@ class ConfigBox(Box):
             lowered = key.lower()
             if present:
                 index[lowered] = key
-            elif index.get(lowered) == key:
-                del index[lowered]
+                if config.get("__ci_safe") is not None:
+                    safe_key = self._safe_attr(key)
+                    config["__ci_safe"][safe_key.lower()] = safe_key
+            else:
+                config["__ci_safe"] = None
+                if index.get(lowered) == key:
+                    del index[lowered]
         expected = len_before + int(present and not was_present) - int(was_present and not present)
         if dict.__len__(self) == expected:
             config["__ci_len"] = expected
@@ -288,7 +310,7 @@ class ConfigBox(Box):
             return self.__getitem__(item, _ignore_default=True)
         except KeyError:
             if self._box_config["conversion_box"] and isinstance(item, str):
-                safe_key = self._safe_attr(item)
+                safe_key = self._safe_lookup(item)
                 if safe_key in self._box_config["__safe_keys"]:
                     return self.__getitem__(self._box_config["__safe_keys"][safe_key], _ignore_default=True)
             raise

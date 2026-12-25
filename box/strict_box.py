@@ -93,7 +93,7 @@ class StrictBox(Box):
 
         config = self._box_config
         if config["__created"] and not config["frozen_box"] and key not in self._protected_keys:
-            resolved = config["__safe_keys"].get(self._safe_attr(key), key)
+            resolved = config["__safe_keys"].get(self._safe_lookup(key), key)
             if _get_property_func(self, resolved)[1] is None:
                 if not _existing_destination(self, resolved):
                     raise BoxKeyError(
