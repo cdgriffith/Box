@@ -846,7 +846,17 @@ class Box(dict):
                 # A frozen BoxList is never changed, so an unfrozen Box gets its own copy of it
                 value = box.BoxList(value, **self.__box_config(extra_namespace=item))
             else:
-                value.box_options.update(self.__box_config(extra_namespace=item))
+                config = self.__box_config(extra_namespace=item)
+                if any(
+                    k in value.box_options and value.box_options[k] != v
+                    for k, v in config.items()
+                    if k != "box_namespace"
+                ):
+                    # The list was built with other options, for example by another Box. Changing them
+                    # in place would change that Box too, so this Box gets its own copy instead
+                    value = box.BoxList(value, **config)
+                else:
+                    value.box_options.update(config)
         elif self._box_config["modify_tuples_box"] and isinstance(value, tuple):
             value = _recursive_tuples(value, recreate_tuples=True, **self.__box_config(extra_namespace=item))
         super().__setitem__(item, value)

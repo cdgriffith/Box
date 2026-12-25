@@ -192,6 +192,29 @@ def test_unfrozen_box_copies_frozen_box_list(operation):
         frozen.rows.append(3)
 
 
+@pytest.mark.parametrize(
+    "operation",
+    ["union", "add", "constructor", "update"],
+)
+def test_box_copies_box_list_with_other_options(operation):
+    original = Box({"rows": [{"a": 1}]}, box_dots=True)
+    if operation == "union":
+        result = Box({"x": 1}) | original
+    elif operation == "add":
+        result = Box({"x": 1}) + original
+    elif operation == "constructor":
+        result = Box(original)
+    else:
+        result = Box()
+        result.update(original)
+
+    assert result.rows is not original.rows
+    result.rows.append(2)
+    assert original.rows == [{"a": 1}]
+    assert original.rows.box_options["box_dots"] is True
+    assert original["rows[0].a"] == 1
+
+
 @pytest.mark.parametrize("operation", ["union", "add", "constructor"])
 def test_frozen_dotted_write_into_existing_child(operation):
     options: dict[str, Any] = {"frozen_box": True, "box_dots": True, "default_box": True}

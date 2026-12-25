@@ -4,6 +4,7 @@ Version 8.4.0
 -------------
 
 * Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
+* Fixing a Box built from or updated with another Box changing that Box's BoxLists in place, e.g. Box(other), Box() | other or update(other) with other = Box({"rows": [{"a": 1}]}, box_dots=True): other["rows[0].a"] raised TypeError afterwards because its list lost box_dots. A BoxList built with other options is now copied
 
 Behavior changes
 
