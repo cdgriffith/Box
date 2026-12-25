@@ -348,7 +348,5 @@ def dump_yaml(obj, plain, filename=None, encoding: str = "utf-8", errors: str = 
     text = _document_lines(obj, "start") + body + _document_lines(obj, "end")
     if not filename:
         return text
-    converters._exists(filename, create=True)
-    with open(filename, "w", encoding=encoding, errors=errors) as f:
-        f.write(text)
+    converters._write_file(filename, converters._encode_text(text, encoding, errors))
     return None

@@ -758,6 +758,32 @@ class TestConverters:
         with pytest.raises(BoxError):
             BoxList.from_toon(bx.to_toon())
 
+    @pytest.mark.parametrize("name", ["to_json", "to_yaml", "to_toml", "to_msgpack"])
+    @pytest.mark.parametrize("box", [Box(a=1, b=object()), BoxList([{"a": 1, "b": object()}])], ids=["Box", "BoxList"])
+    def test_failed_conversion_leaves_the_file_alone(self, name, box, tmp_path):
+        existing = tmp_path / "existing"
+        existing.write_bytes(b"old content")
+        for path in (existing, tmp_path / "new"):
+            with pytest.raises(Exception, match="(?i)serializ|represent"):
+                getattr(box, name)(filename=path)
+        assert existing.read_bytes() == b"old content"
+        assert not (tmp_path / "new").exists()
+
+    @pytest.mark.parametrize(
+        ("name", "options"),
+        [("to_json", {}), ("to_json", {"multiline": True}), ("to_yaml", {}), ("to_toon", {}), ("to_csv", {})],
+    )
+    def test_failed_encoding_leaves_the_file_alone(self, name, options, tmp_path):
+        rows = BoxList([{"a": "ключ"}])
+        rows.set_comment(0, "комментарий")  # ruamel escapes the values, not the comments
+        existing = tmp_path / "existing"
+        existing.write_bytes(b"old content")
+        for path in (existing, tmp_path / "new"):
+            with pytest.raises(UnicodeEncodeError):
+                getattr(rows, name)(filename=path, encoding="ascii", **options)
+        assert existing.read_bytes() == b"old content"
+        assert not (tmp_path / "new").exists()
+
     def test_csv_roundtrip_quoting_unicode_and_errors(self, tmp_path):
         rows = BoxList([{"a": "x,y", "b": 'say "hi"', "c": "line\nbreak"}, {"a": "ключ", "b": "", "c": "1"}])
         text = rows.to_csv()
