@@ -90,6 +90,7 @@ Code contributions:
 - Turkish (TurkishTM)
 - Dipak Chaudhari (dchaudhari7177)
 - Saiyam Verma (Vermasaiyam)
+- Ishaan Harish (Ishaan3H)
 
 Suggestions and bug reporting:
 

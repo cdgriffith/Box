@@ -1,5 +1,10 @@
 Changelog
 
+Version 8.4.1
+-------------
+
+* Fixing subtracting from a frozen Box or ConfigBox leaving the nested Boxes of the result mutable, so it could not be hashed: hash(Box({"a": {"x": 1, "y": 2}}, frozen_box=True) - {"a": {"x": 1}}) raised BoxTypeError (thanks to Ishaan Harish)
+
 Version 8.4.0
 -------------
 

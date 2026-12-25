@@ -504,23 +504,24 @@ class Box(dict):
         return self
 
     def __sub__(self, other: Mapping[Any, Any]):
-        frozen = self._box_config["frozen_box"]
         config = self.__box_config()
-        config["frozen_box"] = False
         config.pop("box_namespace")  # Detach namespace; it will be reassigned if we nest again
         output = self._box_config["box_class"](**config)
         if not isinstance(other, dict):
             raise BoxError("Box can only compare two boxes or a box and a dictionary.")
         if not isinstance(other, Box):
-            other = self._box_config["box_class"](other, **config)
+            other = self._box_config["box_class"](other, **{**config, "frozen_box": False})
+        # Fill it like __init__ does, still "being created", so nested Boxes get the frozen config too
+        if self._box_config["frozen_box"]:
+            output._box_config["__created"] = False
         for item in self:
             if item not in other:
                 output[item] = self[item]
             elif isinstance(self.get(item), Box) and isinstance(other.get(item), Box):
-                output[item] = self[item] - other[item]
-                if not output[item]:
-                    del output[item]
-        output._box_config["frozen_box"] = frozen
+                difference = self[item] - other[item]
+                if difference:
+                    output[item] = difference
+        output._box_config["__created"] = True
         return output
 
     def __hash__(self):

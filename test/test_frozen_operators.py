@@ -213,3 +213,43 @@ def test_frozen_dotted_write_into_existing_child(operation):
         assert "__force_unfrozen" not in original.n._box_config
         with pytest.raises(BoxError):
             original.n.y = 3
+
+
+@pytest.mark.parametrize("box_class", [Box, ConfigBox])
+@pytest.mark.parametrize("frozen", [False, True])
+def test_subtraction_preserves_nested_frozen_state(frozen, box_class):
+    data = {"changed": {"x": 1, "y": {"z": 2}}, "kept": {"value": 1}, "rows": [{"value": 2}], "same": {"x": 1}}
+    original = box_class(data, frozen_box=frozen)
+    result = original - {"changed": {"x": 1}, "same": {"x": 1}}
+
+    assert type(result) is box_class
+    assert result == box_class(
+        {"changed": {"y": {"z": 2}}, "kept": {"value": 1}, "rows": [{"value": 2}]}, frozen_box=frozen
+    )
+    for nested in (result, result.changed, result.changed.y, result.kept, result.rows[0]):
+        assert nested._box_config["frozen_box"] is frozen
+    if frozen:
+        assert isinstance(hash(result), int)
+        for nested in (result, result.changed, result.changed.y, result.kept, result.rows[0]):
+            with pytest.raises(BoxError):
+                nested.value = 3
+    else:
+        result.changed.value = 3
+        result.kept.value = 3
+        result.rows.append({"value": 3})
+        assert original.changed == data["changed"]
+        assert original.kept == data["kept"]
+
+    assert original.same == {"x": 1}
+
+
+def test_frozen_subtraction_of_a_box():
+    frozen = Box({"a": {"x": 1, "y": 2}, "b": 1}, frozen_box=True)
+    for other in (Box({"a": {"x": 1}}), Box({"a": {"x": 1}}, frozen_box=True)):
+        result = frozen - other
+        assert result == Box({"a": {"y": 2}, "b": 1}, frozen_box=True)
+        assert isinstance(hash(result), int)
+    assert frozen - frozen == {}
+    unfrozen = Box({"a": {"x": 1, "y": 2}}) - frozen
+    unfrozen.a = {"z": 1}
+    assert unfrozen == {"a": {"z": 1}}
