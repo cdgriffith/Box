@@ -1,5 +1,14 @@
 Changelog
 
+Version 8.4.0
+-------------
+
+* Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
+
+Behavior changes
+
+* Fixing to_toml() silently losing None values when the toml package is the writer, as with python-box[all] and python-box[toml]: Box(a=1, n=None).to_toml() now raises TypeError naming the key, the same as with tomli-w, previously it gave "a = 1" without n. A None inside a list was written as the string "None" and now raises too (thanks to Turkish)
+
 Version 8.3.0
 -------------
 
