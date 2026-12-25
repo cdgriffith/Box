@@ -1,5 +1,10 @@
 Changelog
 
+Unreleased
+----------
+
+* Fix quadratic runtime when repeating a BoxList with item comments using ``*=``.
+
 Version 8.4.0
 -------------
 
