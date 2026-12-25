@@ -1,5 +1,10 @@
 Changelog
 
+Version 8.4.1
+-------------
+
+* Fixing pop() with a default raising TypeError when a box_dots path continues past a string, bytes or plain tuple: Box({"a": "text"}, box_dots=True).pop("a.b", None) now returns None, as get("a.b", None) does (thanks to Ishaan Harish)
+
 Version 8.4.0
 -------------
 

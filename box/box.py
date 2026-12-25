@@ -1153,13 +1153,11 @@ class Box(dict):
         if args:
             if len(args) != 1:
                 raise BoxError('pop() takes only one optional argument "default"')
-            try:
-                item = self.__getitem__(key, _ignore_default=True)
-            except (KeyError, IndexError):
+            if key not in self:
                 return args[0]
-            else:
-                del self[key]
-                return item
+            item = self.__getitem__(key, _ignore_default=True)
+            del self[key]
+            return item
         try:
             item = self[key]
         except KeyError:

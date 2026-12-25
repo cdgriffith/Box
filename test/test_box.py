@@ -1972,6 +1972,17 @@ def test_pop_explicit_default_dotted_list_path(path):
     assert value.to_dict() == {"items": [{}, [{}]]}
 
 
+@pytest.mark.parametrize("value", ["text", b"text", (1, 2), 5, None])
+@pytest.mark.parametrize("path", ["key.missing", "key[0]", "key[0].missing", "rows[0].missing"])
+def test_pop_explicit_default_dotted_path_past_a_plain_value(path, value):
+    data = {"key": value, "rows": [value]}
+    box = Box(data, box_dots=True)
+    default = object()
+    assert box.get(path, default) is default
+    assert box.pop(path, default) is default
+    assert box.to_dict() == data
+
+
 class _InternalBox(Box):
     _box_internal_attrs = ("source_path", "_cache")
 
