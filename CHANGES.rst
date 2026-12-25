@@ -1,5 +1,10 @@
 Changelog
 
+Version 8.4.1
+-------------
+
+* Fixing from_toml("") and from_toon("") raising BoxError, so an empty Box now survives a to_toml()/to_toon() round trip (thanks to Leon Saier)
+
 Version 8.4.0
 -------------
 
