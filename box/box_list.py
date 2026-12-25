@@ -33,6 +33,7 @@ from box.converters import (
     _to_toon,
     msgpack_available,
     toml_read_library,
+    toml_write_library,
     toon_available,
     yaml_available,
 )
@@ -657,7 +658,7 @@ class BoxList(list):
         ):
             raise BoxError('yaml is unavailable on this system, please install the "ruamel.yaml" or "PyYAML" package')
 
-    if toml_read_library is not None:
+    if toml_write_library is not None:
 
         def to_toml(
             self,
@@ -721,6 +722,10 @@ class BoxList(list):
             data = _from_toml(toml_string=toml_string, filename=filename, encoding=encoding, errors=errors)
             if key_name not in data:
                 raise BoxError(f"{key_name} was not found.")
+            if not isinstance(data[key_name], list):
+                raise BoxError(
+                    f"toml data at {key_name!r} not returned as a list but rather a {type(data[key_name]).__name__}"
+                )
             return cls(data[key_name], **box_args)
 
     else:
