@@ -1,5 +1,14 @@
 Changelog
 
+Version 8.4.1
+-------------
+
+* Fixing BoxList.to_toml() checking for a TOML reader instead of a writer, which raised AttributeError instead of BoxError when neither tomli-w nor toml was installed (thanks to cosmoh8sgrass)
+
+Behavior changes
+
+* Fixing BoxList.from_toml() accepting non-list values under key_name: BoxList.from_toml('toml = "hello"') now raises BoxError like from_json()/from_yaml(), previously it returned BoxList(['h', 'e', 'l', 'l', 'o']) for strings, BoxList(['a']) for tables and raised TypeError for integers or booleans (thanks to cosmoh8sgrass)
+
 Version 8.4.0
 -------------
 
