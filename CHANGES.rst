@@ -1,10 +1,15 @@
 Changelog
 
-Version 8.3.1
+Version 8.4.0
 -------------
 
+* Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
 * Fixing keys(dotted=True) and items(dotted=True) leaving out int keys, although box_dots paths reach them: Box({"ports": {80: "http"}}, box_dots=True).keys(dotted=True) now gives ["ports.80"], previously ["ports"] (thanks to Daniil Pak)
 * Fixing box_dots paths that go through a list not reaching int keys: with {"l": [{5: "x"}]}, box["l[0].5"] raised BoxKeyError and box["l[0].5"] = "y" added a second "5" key next to 5 (thanks to Daniil Pak)
+
+Behavior changes
+
+* Fixing to_toml() silently losing None values when the toml package is the writer, as with python-box[all] and python-box[toml]: Box(a=1, n=None).to_toml() now raises TypeError naming the key, the same as with tomli-w, previously it gave "a = 1" without n. A None inside a list was written as the string "None" and now raises too (thanks to Turkish)
 
 Version 8.3.0
 -------------
