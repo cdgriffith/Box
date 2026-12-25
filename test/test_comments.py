@@ -490,9 +490,9 @@ def test_inplace_repetition_keeps_comments_on_false_valued_subclass():
     assert values.get_comment(0) == {"eol": "explanation"}
 
 
-@pytest.mark.parametrize("delete", [False, True])
+@pytest.mark.parametrize("operation", ["read", "delete", "assign"])
 @pytest.mark.parametrize("bounds", [(1, 3, None), (3, None, -2), (2, 2, 1)])
-def test_slice_mutation_with_comments_evaluates_bounds_once(delete, bounds):
+def test_slice_with_comments_evaluates_bounds_once(operation, bounds):
     events = []
 
     class Index:
@@ -515,7 +515,10 @@ def test_slice_mutation_with_comments_evaluates_bounds_once(delete, bounds):
     )
     plain_selection = slice(*bounds)
     expected = list(values)
-    if delete:
+    if operation == "read":
+        expected = expected[plain_selection]
+        values = values[selection]
+    elif operation == "delete":
         del expected[plain_selection]
         del values[selection]
     else:
@@ -530,8 +533,8 @@ def test_slice_mutation_with_comments_evaluates_bounds_once(delete, bounds):
         assert values.get_comment(i) == (None if value == "new" else {"eol": value})
 
 
-@pytest.mark.parametrize("delete", [False, True])
-def test_slice_mutation_with_comments_rejects_zero_step_before_bounds(delete):
+@pytest.mark.parametrize("operation", ["read", "delete", "assign"])
+def test_slice_with_comments_rejects_zero_step_before_bounds(operation):
     evaluated = []
 
     class Index:
@@ -546,7 +549,9 @@ def test_slice_mutation_with_comments_rejects_zero_step_before_bounds(delete):
     values.set_comment(0, "keep")
     selection = slice(Index("start", 0), Index("stop", 2), Index("step", 0))
     with pytest.raises(ValueError, match="slice step cannot be zero"):
-        if delete:
+        if operation == "read":
+            _ = values[selection]
+        elif operation == "delete":
             del values[selection]
         else:
             values[selection] = ["x"]

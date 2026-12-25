@@ -1,5 +1,10 @@
 Changelog
 
+Unreleased
+----------
+
+* Read slice bounds once so BoxList items and their comments stay together when a bound implements ``__index__``.
+
 Version 8.4.0
 -------------
 
