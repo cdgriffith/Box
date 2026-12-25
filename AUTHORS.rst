@@ -90,6 +90,7 @@ Code contributions:
 - Turkish (TurkishTM)
 - Dipak Chaudhari (dchaudhari7177)
 - Saiyam Verma (Vermasaiyam)
+- tm-droid
 
 Suggestions and bug reporting:
 

@@ -1,5 +1,10 @@
 Changelog
 
+Version 8.4.1
+-------------
+
+* Fixing to_json, to_yaml, to_toml, to_msgpack, to_toon and to_csv emptying or cutting off an existing file when the data can't be converted or encoded, for example Box(a=object()).to_json(filename=...). The file is now only opened once the output is complete, so it keeps its old content, and a new file is not created (thanks to tm-droid)
+
 Version 8.4.0
 -------------
 
