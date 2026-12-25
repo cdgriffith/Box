@@ -4,7 +4,7 @@
 
 import pytest
 
-from box import Box, BoxError, BoxKeyError, ConfigBox
+from box import Box, BoxError, BoxKeyError, BoxList, ConfigBox, StrictBox
 
 
 class TestDotsIntegerKeys:
@@ -54,6 +54,39 @@ class TestDotsIntegerKeys:
             b["uno.²"]  # a unicode digit, not an int
         with pytest.raises(BoxKeyError):
             Box({2: "tres"})["2"]
+
+    @pytest.mark.parametrize("frozen", [False, True])
+    def test_lookup_through_a_list(self, frozen):
+        b = Box({"l": [{5: "x"}, [{6: {"y": 1}}]]}, box_dots=True, frozen_box=frozen)
+        assert b["l[0].5"] == "x"
+        assert b["l[1][0].6.y"] == 1
+        assert "l[0].5" in b
+        assert "l[0].7" not in b
+        assert b.get("l[0].7", "missing") == "missing"
+        assert b.get_comment("l[0].5") is None
+
+    def test_set_and_delete_through_a_list_update_the_int_key(self):
+        b = Box({"l": [{5: "x"}]}, box_dots=True)
+        b["l[0].5"] = "y"
+        assert b.to_dict() == {"l": [{5: "y"}]}
+        b.set_comment("l[0].5", "five")
+        assert b.l[0].get_comment(5) == {"eol": "five"}
+        del b["l[0].5"]
+        assert b.to_dict() == {"l": [{}]}
+
+    def test_strict_box_attribute_through_a_list(self):
+        b = StrictBox({"l": [{5: "x"}]}, box_dots=True)
+        setattr(b, "l[0].5", "y")
+        assert b.to_dict() == {"l": [{5: "y"}]}
+        with pytest.raises(BoxError):
+            setattr(b, "l[0].6", "new")
+
+    def test_box_list_path_and_string_key_still_wins(self):
+        bl = BoxList([{5: "int", "5": "str", 6: "int"}], box_dots=True)
+        assert bl["[0].5"] == "str"
+        assert bl["[0].6"] == "int"
+        bl["[0].5"] = "new"
+        assert bl.to_list() == [{5: "int", "5": "new", 6: "int"}]
 
     def test_box_list_index_unchanged(self):
         b = Box({"items": [{"a": 1}, {"a": 2}]}, box_dots=True)

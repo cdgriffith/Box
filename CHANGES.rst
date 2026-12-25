@@ -4,6 +4,8 @@ Version 8.4.0
 -------------
 
 * Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
+* Fixing keys(dotted=True) and items(dotted=True) leaving out int keys, although box_dots paths reach them: Box({"ports": {80: "http"}}, box_dots=True).keys(dotted=True) now gives ["ports.80"], previously ["ports"] (thanks to Daniil Pak)
+* Fixing box_dots paths that go through a list not reaching int keys: with {"l": [{5: "x"}]}, box["l[0].5"] raised BoxKeyError and box["l[0].5"] = "y" added a second "5" key next to 5 (thanks to Daniil Pak)
 
 Behavior changes
 

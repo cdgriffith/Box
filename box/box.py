@@ -104,6 +104,7 @@ class _BoxTuple(tuple):
             children = item[list_pos.end() :].lstrip(".")
             if not children:
                 return value
+            children = _dots_child_key(value, children)
             if _ignore_default and isinstance(value, (Box, box.BoxList, _BoxTuple)):
                 return value.__getitem__(children, _ignore_default=True)
             return value[children]
@@ -145,7 +146,7 @@ class _BoxTuple(tuple):
                         return self, index
                     child = tuple.__getitem__(self, index)
                     if hasattr(child, "_comment_owner"):
-                        return child._comment_owner(rest)
+                        return child._comment_owner(_dots_child_key(child, rest))
         raise BoxKeyError(f"{key!r} is not in the frozen list, comments can only be attached to existing items")
 
     def get_comment(self, key: Any = None) -> dict | None:
@@ -223,6 +224,11 @@ def _get_dot_paths(bx, current=""):
                 yield from handle_dicts(value, f"{paths}[{i}]")
 
     yield from handle_dicts(bx, current)
+
+
+def _dots_child_key(child, key):
+    """The rest of a box_dots path that goes on in ``child``, digits match the int key of a Box, see __dots_int_key"""
+    return child._Box__dots_int_key(key) if isinstance(child, Box) else key
 
 
 def _dotted_list_keys(items):
@@ -594,7 +600,8 @@ class Box(dict):
         keys = set()
         for key, value in self.items():
             added = False
-            if isinstance(key, str):
+            # An int key can be a path segment too, see __dots_int_key. bool is an int, but "True" isn't digits
+            if isinstance(key, (str, int)) and not isinstance(key, bool):
                 if isinstance(value, Box):
                     for sub_key in value.keys(dotted=True):
                         keys.add(f"{key}.{sub_key}")
