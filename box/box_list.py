@@ -106,6 +106,8 @@ class BoxList(list):
                     raise BoxTypeError(f"Cannot numpy-style indexing on {type(result).__name__}.")
             return result
         if isinstance(item, slice):
+            if self.__dict__.get("_box_comments"):
+                item = _normalize_slice(item)
             # A slice shares its items with the list, as a list slice does, so build the
             # result without _convert, which would copy every dict and list it is given.
             # list.extend would call BoxList.extend when compiled with Cython on PyPy.
