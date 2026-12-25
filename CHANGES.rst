@@ -1,5 +1,12 @@
 Changelog
 
+Version 8.4.1
+-------------
+
+Behavior changes
+
+* Fixing ConfigBox attributes of keys that are not valid names, such as "max-retries", only being found in the exact case. ConfigBox({"max-retries": 3}).MAX_RETRIES is 3 again as in Box 7, previously it raised BoxKeyError, .int("MAX_RETRIES", 9) returned 9 and box.MAX_RETRIES = 5 added a second key next to "max-retries" (thanks to juno-kyojin)
+
 Version 8.4.0
 -------------
 

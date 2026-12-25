@@ -898,7 +898,7 @@ class Box(dict):
             if item == "_box_config":
                 raise BoxError("_box_config key must exist") from _exception_cause(err)
             if self._box_config["conversion_box"]:
-                safe_key = self._safe_attr(item)
+                safe_key = self._safe_lookup(item)
                 if safe_key in self._box_config["__safe_keys"]:
                     return self.__getitem__(self._box_config["__safe_keys"][safe_key])
             if self._box_config["default_box"]:
@@ -1076,7 +1076,7 @@ class Box(dict):
         if key in self._protected_keys:
             raise BoxKeyError(f'Key name "{key}" is protected')
 
-        safe_key = self._safe_attr(key)
+        safe_key = self._safe_lookup(key)
         if safe_key in self._box_config["__safe_keys"]:
             key = self._box_config["__safe_keys"][safe_key]
 
@@ -1136,7 +1136,7 @@ class Box(dict):
             self.__delitem__(item)
         except KeyError as err:
             if self._box_config["conversion_box"]:
-                safe_key = self._safe_attr(item)
+                safe_key = self._safe_lookup(item)
                 if safe_key in self._box_config["__safe_keys"]:
                     self.__delitem__(self._box_config["__safe_keys"][safe_key])
                     return
@@ -1357,6 +1357,10 @@ class Box(dict):
                 default = box.BoxList(default, **self.__box_config(extra_namespace=item))
         self[item] = default
         return self[item]
+
+    def _safe_lookup(self, attr):
+        """The ``__safe_keys`` entry that the attribute `attr` stands for"""
+        return self._safe_attr(attr)
 
     def _safe_attr(self, attr):
         """Convert a key into something that is accessible as an attribute"""

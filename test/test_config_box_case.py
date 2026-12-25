@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from box import Box, BoxError, ConfigBox
+from box import Box, BoxError, BoxKeyError, ConfigBox, StrictBox
 
 
 class TestConfigBoxCaseInsensitive:
@@ -139,6 +139,78 @@ class TestConfigBoxCaseInsensitive:
         cb["my key"] = 2
         assert cb.my_key == 2
         assert cb.to_dict() == {"my key": 2}
+
+    @pytest.mark.parametrize("key", ["max-retries", "Max Retries", "MAX.RETRIES"])
+    def test_conversion_alias_any_case(self, key):
+        cb = ConfigBox({key: "3"})
+        for name in ("max_retries", "Max_Retries", "MAX_RETRIES"):
+            assert getattr(cb, name) == "3"
+            assert cb.int(name) == cb.int(name, 9) == 3
+        cb.MAX_retries = 5
+        assert cb.to_dict() == {key: 5}
+        del cb.max_RETRIES
+        assert cb.to_dict() == {}
+
+    def test_conversion_alias_any_case_default_box(self):
+        cb = ConfigBox({"Max-Retries": 3}, default_box=True)
+        assert cb.max_retries == 3
+        assert cb.max_retry == {}
+        assert cb.int("max_retry", 9) == 9
+
+    def test_conversion_alias_any_case_only_for_attributes(self):
+        cb = ConfigBox({"max-retries": 3, 1: "one", "To-Dict": 1})
+        assert "MAX_RETRIES" not in cb
+        assert cb.x1 == "one"
+        # Only str keys are matched ignoring case
+        for name in ("X1", "MAX_RETRY"):
+            with pytest.raises(BoxKeyError):
+                getattr(cb, name)
+        with pytest.raises(BoxKeyError):
+            setattr(cb, "to_dict", 2)
+
+    def test_conversion_alias_exact_case_wins(self):
+        cb = ConfigBox({"my-key": 1, "MY KEY": 2})
+        assert (cb.my_key, cb.MY_KEY) == (1, 2)
+        cb.MY_KEY = 3
+        assert cb.to_dict() == {"my-key": 1, "MY KEY": 3}
+
+    def test_conversion_alias_any_case_follows_changes(self):
+        cb = ConfigBox({"my-key": 1})
+        assert cb.MY_KEY == 1
+        cb["new-key"] = 2
+        assert cb.NEW_KEY == 2
+        del cb["my-key"]
+        assert cb.get("my-key") is None
+        with pytest.raises(BoxKeyError):
+            cb.MY_KEY
+        cb["My Key"] = 3
+        assert cb.MY_KEY == 3
+        assert cb.to_dict() == {"new-key": 2, "My Key": 3}
+
+    def test_conversion_alias_any_case_keeps_property_setter(self):
+        class LogBox(ConfigBox):
+            @property
+            def LOG_LEVEL(self):
+                return self["log-level"].upper()
+
+            @LOG_LEVEL.setter
+            def LOG_LEVEL(self, value):
+                self["log-level"] = value.lower()
+
+        cb = LogBox({"log-level": "info"})
+        cb.LOG_LEVEL = "DEBUG"
+        assert cb.to_dict() == {"log-level": "debug"}
+        assert cb.LOG_LEVEL == "DEBUG"
+
+    def test_conversion_alias_any_case_strict_box(self):
+        class StrictConfigBox(StrictBox, ConfigBox):
+            pass
+
+        cb = StrictConfigBox({"max-retries": 3})
+        cb.MAX_RETRIES = 5
+        assert cb.to_dict() == {"max-retries": 5}
+        with pytest.raises(BoxKeyError):
+            cb.MAX_RETRY = 5
 
     @pytest.mark.parametrize("mode", ["setitem", "update"])
     def test_rejected_recast_keeps_existing_value(self, mode):
