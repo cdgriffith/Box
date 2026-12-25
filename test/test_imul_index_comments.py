@@ -1,4 +1,4 @@
-"""In-place repetition must normalize index-protocol counts before mutation."""
+"""In-place repetition of BoxLists with comments."""
 
 import operator
 
@@ -36,6 +36,26 @@ def test_imul_index_count_normalized_once(count, comments):
             assert values.get_comment(index) == {"eol": "first" if index % 2 == 0 else "second"}
         if count <= 0:
             assert not values.__dict__.get("_box_comments")
+
+
+def test_imul_does_not_rescan_copied_comments():
+    class CountingStore(dict):
+        visited = 0
+
+        def items(self):
+            for item in super().items():
+                self.visited += 1
+                yield item
+
+    values = BoxList(["a", "b"])
+    values.set_comment(1, "second")
+    store = CountingStore(values._comment_store())
+    values.__dict__["_box_comments"] = store
+    values *= 8
+    assert store.visited <= 8
+    values.set_comment(1, "changed")
+    for index in range(3, 16, 2):
+        assert values.get_comment(index) == {"eol": "second"}
 
 
 def test_imul_invalid_index_preserves_data_and_comments():
