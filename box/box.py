@@ -1373,14 +1373,14 @@ class Box(dict):
             attr = "_".join([str(x) for x in attr])
 
         attr = attr.decode("utf-8", "ignore") if isinstance(attr, bytes) else str(attr)
-        if self.__box_config()["camel_killer_box"]:
+        if self._box_config["camel_killer_box"]:
             attr = _camel_killer(attr)
 
         if attr.isidentifier() and not iskeyword(attr):
             return attr
 
         if sum(1 for character in attr if character.isidentifier() and not iskeyword(character)) == 0:
-            attr = f"{self.__box_config()['box_safe_prefix']}{attr}"
+            attr = f"{self._box_config['box_safe_prefix']}{attr}"
             if attr.isidentifier() and not iskeyword(attr):
                 return attr
 
@@ -1403,10 +1403,10 @@ class Box(dict):
         except (ValueError, IndexError):
             pass
         else:
-            out = f"{self.__box_config()['box_safe_prefix']}{out}"
+            out = f"{self._box_config['box_safe_prefix']}{out}"
 
         if iskeyword(out):
-            out = f"{self.__box_config()['box_safe_prefix']}{out}"
+            out = f"{self._box_config['box_safe_prefix']}{out}"
 
         return out
 
