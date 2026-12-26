@@ -3,6 +3,7 @@ Changelog
 Version 8.4.0
 -------------
 
+* Fixing ConfigBox.list() raising an error when the value already is a list or tuple, as in a config loaded from YAML or JSON, instead of returning it as a list. An empty string or "[]" now gives an empty list instead of [""] (thanks to baimo)
 * Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
 
 Behavior changes
