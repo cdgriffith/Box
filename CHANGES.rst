@@ -3,6 +3,7 @@ Changelog
 Version 8.4.0
 -------------
 
+* Speeding up attribute conversion for keys such as "remote-id", "class" and 42 by avoiding copies of the Box configuration
 * Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
 
 Behavior changes
