@@ -366,11 +366,19 @@ class ConfigBox(Box):
             if default is not None:
                 return default
             raise err
-        if strip:
-            item = item.lstrip("[").rstrip("]")
-        out = [x.strip() if strip else x for x in item.split(spliter)]
+        if isinstance(item, (builtins.list, tuple)):
+            # Already a list, e.g. loaded from YAML or JSON, there is no
+            # string to split. Return a copy so the box cannot be changed
+            # through the result.
+            out = builtins.list(item)
+        elif isinstance(item, str):
+            if strip:
+                item = item.strip().lstrip("[").rstrip("]").strip()
+            out = [x.strip() if strip else x for x in item.split(spliter)] if item else []
+        else:
+            raise BoxTypeError(f"Cannot return a {type(item).__name__} value as a list")
         if mod:
-            return list(map(mod, out))
+            return builtins.list(map(mod, out))
         return out
 
     # loose configparser compatibility
