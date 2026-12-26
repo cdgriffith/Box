@@ -143,3 +143,59 @@ class TestConverters:
         movie_string = _to_yaml(movie_data, ruamel_attrs={"width": 12})
         multiline_except = """    - name: \n        Roger\n        Rees\n      imdb: \n        nm0715953\n      role: \n        Sheriff\n        of \n        Rottingham\n    - name: \n        Amy \n        Yasbeck"""  # noqa: E501
         assert multiline_except in movie_string
+
+
+class TestPyYamlTuples:
+    @pytest.fixture(autouse=True)
+    def pyyaml_only(self, monkeypatch):
+        pytest.importorskip("yaml", exc_type=ImportError)
+        monkeypatch.setattr("box.converters.ruamel_available", False)
+
+    def test_frozen_box_round_trip(self):
+        frozen = Box({"a": [1, [2, {"b": [3]}]]}, frozen_box=True)
+        text = frozen.to_yaml()
+        assert "!!python" not in text
+        assert Box.from_yaml(text) == {"a": [1, [2, {"b": [3]}]]}
+        assert Box.from_yaml(text, frozen_box=True) == frozen
+
+    def test_frozen_box_list_round_trip(self):
+        frozen = BoxList([{"a": [1]}], frozen_box=True)
+        assert BoxList.from_yaml(frozen.to_yaml()) == [{"a": [1]}]
+
+    def test_tuple_value_to_file(self, tmp_path):
+        path = tmp_path / "box.yaml"
+        Box(a=(1, 2)).to_yaml(filename=path)
+        assert Box.from_yaml(filename=path) == {"a": [1, 2]}
+
+    def test_tuple_keys_keep_their_tag(self):
+        import yaml
+
+        box = Box({(1, (2, 3)): "value"})
+        assert yaml.load(box.to_yaml(), Loader=yaml.FullLoader) == box.to_dict()
+
+    def test_explicit_dumper_is_used(self):
+        import yaml
+
+        assert "!!python/tuple" in Box(a=(1,)).to_yaml(Dumper=yaml.Dumper)
+
+    def test_user_tuple_representer_is_kept(self, monkeypatch):
+        import yaml
+
+        monkeypatch.setattr(yaml.Dumper, "yaml_representers", dict(yaml.Dumper.yaml_representers))
+        yaml.add_representer(tuple, lambda dumper, data: dumper.represent_str("custom"))
+        assert Box(a=(1,)).to_yaml() == "a: custom\n"
+
+    def test_tuples_inside_objects_keep_their_tag(self):
+        import argparse
+
+        import yaml
+
+        box = Box(a=argparse.Namespace(b=(1,)))
+        assert yaml.load(box.to_yaml(), Loader=yaml.UnsafeLoader) == {"a": argparse.Namespace(b=(1,))}
+
+    def test_shared_tuple_used_as_key_and_value(self):
+        import yaml
+
+        shared = (1, 2)
+        box_list = BoxList([shared, shared, {shared: "c"}])
+        assert yaml.load(box_list.to_yaml(), Loader=yaml.FullLoader)[2] == {shared: "c"}
