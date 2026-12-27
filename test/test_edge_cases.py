@@ -619,6 +619,26 @@ class TestMergeUpdate:
         bx.merge_update({"l": IntactList([{"y": 1}])}, box_merge_lists="extend")
         assert type(bx.l) is IntactList and bx.l == [{"y": 1}]
 
+    def test_box_merge_update_replaces_existing_intact_dict(self):
+        orig = IntactDict(x=1)
+        bx = Box({"a": orig}, box_intact_types=(IntactDict,))
+        bx.merge_update({"a": {"y": 2}})
+        assert isinstance(bx.a, Box) and bx.a == {"y": 2}
+        assert orig == {"x": 1}
+
+        bx2 = Box({"a": IntactDict(x=1)}, box_intact_types=(IntactDict,))
+        merged = bx2 + {"a": {"y": 2}}
+        assert isinstance(merged.a, Box) and merged.a == {"y": 2}
+
+        cb = ConfigBox({"a": IntactDict(x=1)}, box_intact_types=(IntactDict,))
+        cb.merge_update({"a": {"y": 2}})
+        assert isinstance(cb.a, Box) and cb.a == {"y": 2}
+
+        bx3 = Box({"a": IntactDict(x=1)}, box_intact_types=(IntactDict,))
+        incoming = IntactDict(z=3)
+        bx3.merge_update({"a": incoming})
+        assert type(bx3.a) is IntactDict and bx3.a is incoming
+
 
 class TestOperators:
     def test_add_merges_deeply_and_right_side_wins(self):
