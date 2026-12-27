@@ -9,6 +9,8 @@ Behavior changes
 
 * Fixing to_toml() silently losing None values when the toml package is the writer, as with python-box[all] and python-box[toml]: Box(a=1, n=None).to_toml() now raises TypeError naming the key, the same as with tomli-w, previously it gave "a = 1" without n. A None inside a list was written as the string "None" and now raises too (thanks to Turkish)
 
+* Fixing a frozen Box or BoxList keeping ``set`` and ``bytearray`` values mutable (and unhashable): they are now stored as ``frozenset`` and ``bytes`` when ``frozen_box=True``, like lists already become tuples, unless the type is listed in ``box_intact_types`` (thanks to Abdullah Zia)
+
 Version 8.3.0
 -------------
 
