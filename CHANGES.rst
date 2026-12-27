@@ -1,5 +1,12 @@
 Changelog
 
+Unreleased
+----------
+
+Behavior changes
+
+* Fixing ConfigBox.merge_update() renaming case-insensitive keys before their entries are processed. For example, merging New=2 then EXISTING=3 into ConfigBox(Existing=1) now places New before EXISTING. Invalid merge options leave the original spelling and order intact, and a rejected write no longer renames keys that have not been processed.
+
 Version 8.4.0
 -------------
 
