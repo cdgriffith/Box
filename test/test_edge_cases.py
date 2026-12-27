@@ -1072,3 +1072,30 @@ class TestDictCompat:
         assert (1, 2) in bx and None in bx and 1.5 in bx
         assert bx[(1, 2)] == "t" and bx[None] == "n"
         assert "a.b" not in Box({"a": 1}, box_dots=True)
+
+    def test_frozen_box_freezes_sets_and_bytearrays(self):
+        bx = Box(
+            {"a": {1, 2}, "c": bytearray(b"x"), "l": [{3}, bytearray(b"y")], "n": {"s": {4}}},
+            frozen_box=True,
+        )
+        assert bx.a == frozenset({1, 2}) and type(bx.a) is frozenset
+        assert bx.c == b"x" and type(bx.c) is bytes
+        assert bx.l == (frozenset({3}), b"y")
+        assert bx.n.s == frozenset({4})
+        hash(bx)
+        bl = BoxList([{1}, bytearray(b"x")], frozen_box=True)
+        assert bl == [frozenset({1}), b"x"]
+        hash(bl)
+        # Unfrozen boxes keep the original mutable types.
+        plain = Box({"a": {1}, "c": bytearray(b"x")})
+        assert type(plain.a) is set and type(plain.c) is bytearray
+        # box_intact_types still wins over freezing, everywhere.
+        intact = Box(
+            {"a": {1}, "c": bytearray(b"x"), "l": [{2}, bytearray(b"y")]},
+            frozen_box=True,
+            box_intact_types=(set, bytearray),
+        )
+        assert type(intact.a) is set and type(intact.c) is bytearray
+        assert [type(x) for x in intact.l] == [set, bytearray]
+        intact_list = BoxList([{1}, bytearray(b"x")], frozen_box=True, box_intact_types=(set, bytearray))
+        assert [type(x) for x in intact_list] == [set, bytearray]
