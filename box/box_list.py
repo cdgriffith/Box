@@ -235,6 +235,12 @@ class BoxList(list):
             )
         elif isinstance(p_object, BoxList):
             p_object.box_options.update(self.box_options)
+        if (
+            self.box_options.get("frozen_box")
+            and isinstance(p_object, (set, bytearray))
+            and not self._is_intact_type(p_object)
+        ):
+            p_object = frozenset(p_object) if isinstance(p_object, set) else bytes(p_object)
         return p_object
 
     def append(self, p_object):
