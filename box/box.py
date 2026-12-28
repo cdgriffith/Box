@@ -825,7 +825,7 @@ class Box(dict):
                 # Merge the new dict into the existing Box by setting each key-value pair
                 # This ensures proper conversion of nested structures
                 for k, v in value.items():
-                    self[item].__setitem__(k, v)
+                    self.__set_in_child(self[item], k, v)
                 return
             # We always re-create even if it was already a Box object to pass down configurations correctly
             value = self._box_config["box_class"](value, **self.__box_config(extra_namespace=item))

@@ -213,3 +213,34 @@ def test_frozen_dotted_write_into_existing_child(operation):
         assert "__force_unfrozen" not in original.n._box_config
         with pytest.raises(BoxError):
             original.n.y = 3
+
+
+@pytest.mark.parametrize("box_class", [Box, ConfigBox])
+def test_frozen_dotted_key_before_dict_merges_without_error(box_class):
+    options: dict[str, Any] = {"frozen_box": True, "box_dots": True, "default_box": True}
+    result = box_class({"n.x": 2, "n": {"m": 1, "nested": {"k": 3}, "items": [1, 2]}}, **options)
+
+    assert result.to_dict() == {"n": {"x": 2, "m": 1, "nested": {"k": 3}, "items": (1, 2)}}
+    assert isinstance(hash(result), int)
+    assert "__force_unfrozen" not in result.n._box_config
+    with pytest.raises(BoxError):
+        result.n.y = 4
+    with pytest.raises(BoxError):
+        result.n.nested.y = 4
+
+
+def test_frozen_dotted_key_before_dict_in_reflected_operators_and_yaml():
+    options: dict[str, Any] = {"frozen_box": True, "box_dots": True, "default_box": True}
+    base = Box({"z": 1}, **options)
+
+    for result in (
+        {"n.x": 2, "n": {"m": 1}} | base,
+        {"n.x": 2, "n": {"m": 1}} + base,
+        Box.from_yaml("z: 1\nn.x: 2\nn:\n  m: 1\n", **options),
+    ):
+        assert isinstance(result, Box)
+        assert result.to_dict() == {"z": 1, "n": {"x": 2, "m": 1}}
+        assert isinstance(hash(result), int)
+        assert "__force_unfrozen" not in result.n._box_config
+        with pytest.raises(BoxError):
+            result.n.y = 3
