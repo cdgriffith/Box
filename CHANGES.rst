@@ -3,6 +3,7 @@ Changelog
 Version 8.4.0
 -------------
 
+* Fixing default_box creation paths (default_box_create_on_get=True and intermediate containers created by dotted assignment with box_dots=True) not registering keys in __safe_keys or checking box_duplicates, so attribute access or deletion failed or created duplicate keys
 * Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
 
 Behavior changes

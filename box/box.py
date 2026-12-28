@@ -764,10 +764,13 @@ class Box(dict):
                         if children.startswith("[")
                         else self._box_config["box_class"](**self.__box_config(extra_namespace=first_item))
                     )
+                    self.__register_safe_key(first_item)
                     super().__setitem__(first_item, container)
                     self[first_item].__setitem__(children, value)
             else:
-                super().__setitem__(self.__stored_key(item), value)
+                stored_key = self.__stored_key(item)
+                self.__register_safe_key(stored_key)
+                super().__setitem__(stored_key, value)
         elif isinstance(value, Box) and not self.__process_dotted_key(item):
             # Lookups stay ephemeral, but a later assignment on this child
             # should create the missing parent keys (see _flush_pending_parent).
@@ -795,6 +798,12 @@ class Box(dict):
             except ValueError as err:
                 raise BoxValueError(f"Cannot convert {value} to {recast}") from _exception_cause(err)
         return value
+
+    def __register_safe_key(self, key):
+        if self._box_config["conversion_box"]:
+            if self._box_config["box_duplicates"] != "ignore":
+                self._conversion_checks(key)
+            self._box_config["__safe_keys"][self._safe_attr(key)] = key
 
     def __convert_and_store(self, item, value):
         self._flush_pending_parent()
@@ -1034,6 +1043,7 @@ class Box(dict):
                     return self.__set_in_child(child, children, value)
             elif self._box_config["default_box"]:
                 self._flush_pending_parent()
+                self.__register_safe_key(first_item)
                 if children.startswith("["):
                     super().__setitem__(first_item, box.BoxList(**self.__box_config(extra_namespace=first_item)))
                 else:
