@@ -1,5 +1,10 @@
 Changelog
 
+Unreleased
+----------
+
+* Fix attribute writes updating a different key from reads when a converted name matches an existing key (thanks to 404rez)
+
 Version 8.4.0
 -------------
 
