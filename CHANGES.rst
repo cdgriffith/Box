@@ -1,5 +1,10 @@
 Changelog
 
+Unreleased
+----------
+
+* Fixing BoxList.to_csv() rejecting csv writer options such as delimiter and quoting, while BoxList.from_csv() accepts the matching reader options and the internal converter already forwarded them. They are now passed through to csv.DictWriter, so for example rows.to_csv(delimiter=";") round-trips with BoxList.from_csv(text, delimiter=";")
+
 Version 8.3.0
 -------------
 
