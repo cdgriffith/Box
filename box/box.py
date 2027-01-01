@@ -163,13 +163,16 @@ class _BoxTuple(tuple):
 
 def _recursive_tuples(iterable, box_class, recreate_tuples=False, **kwargs):
     out_list = []
+    intact_types = kwargs.get("box_intact_types") or ()
     for i in iterable:
-        if isinstance(i, dict):
+        if isinstance(i, intact_types):
+            out_list.append(i)
+        elif isinstance(i, dict):
             out_list.append(box_class(i, **kwargs))
         elif isinstance(i, list) or (recreate_tuples and isinstance(i, tuple)):
             out_list.append(_recursive_tuples(i, box_class, recreate_tuples, **kwargs))
         elif kwargs.get("frozen_box"):
-            out_list.append(_frozen_value(i, kwargs.get("box_intact_types")))
+            out_list.append(_frozen_value(i, intact_types))
         else:
             out_list.append(i)
     out = _BoxTuple(out_list)

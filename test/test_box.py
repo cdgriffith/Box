@@ -8,6 +8,7 @@ import pickle
 import platform
 import shutil
 import warnings
+from collections import OrderedDict
 from collections.abc import Mapping
 from io import StringIO
 from multiprocessing import Queue
@@ -2570,3 +2571,18 @@ class TestRuamelScalarConversion:
         monkeypatch.setattr(cv, "ruamel_available", False)
         bx = Box.from_yaml("a: 1.10\nb: true\n")
         assert bx.to_dict() == {"a": 1.1, "b": True}
+
+
+@pytest.mark.parametrize(
+    "value, options",
+    [
+        ([OrderedDict(x=1)], {"frozen_box": True}),
+        ([[OrderedDict(x=1)]], {"frozen_box": True}),
+        ((OrderedDict(x=1),), {"modify_tuples_box": True}),
+    ],
+)
+def test_box_intact_types_inside_recreated_sequences(value, options):
+    item = Box(a=value, box_intact_types=(OrderedDict,), **options).a[0]
+    if isinstance(value[0], list):
+        item = item[0]
+    assert type(item) is OrderedDict
