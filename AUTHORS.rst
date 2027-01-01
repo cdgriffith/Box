@@ -5,7 +5,6 @@ reporting, all input is greatly appreciated!
 
 Code contributions:
 
-- Zaid Abu Baker (42potatohead)
 - Mayank Dhingra (mayankdhingra02)
 - Alexandre Bertho (alexbertho)
 - parijat1222q
