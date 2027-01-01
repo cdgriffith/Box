@@ -3,11 +3,32 @@ Changelog
 Version 8.4.0
 -------------
 
-* Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
+* Adding csv writer options such as delimiter and quoting to BoxList.to_csv(), matching the reader options of BoxList.from_csv() (thanks to joy670)
+* Changing attribute conversion of keys such as "remote-id", "class" and 42 to no longer copy the Box configuration, which makes building a Box from such keys faster (thanks to lkjsxc)
+* Changing in-place repetition of a BoxList with item comments to read the original comments only once, its runtime grew quadratically with the count (thanks to leofratu)
+* Fixing to_json, to_yaml, to_toml, to_msgpack, to_toon and to_csv emptying or cutting off an existing file when the data can't be converted or encoded, for example Box(a=object()).to_json(filename=...) or a None value in to_toml. The file is now only opened once the output is complete (thanks to tm-droid and Turkish)
+* Fixing pop() with a default raising TypeError when a box_dots path continues past a string, bytes or plain tuple: Box({"a": "text"}, box_dots=True).pop("a.b", None) now returns None, as get() does (thanks to Ishaan Harish)
+* Fixing merge_update(), + and += raising AttributeError when merging a dict into a dict subclass kept by box_intact_types. The value is now replaced (thanks to mzmzgithub)
+* Fixing a frozen Box with box_dots and default_box raising BoxError when a dotted key comes before a dict for the same key, e.g. Box({"a.b": 1, "a": {"c": 2}}, frozen_box=True, box_dots=True, default_box=True) (thanks to deadmigisnow)
+* Fixing keys created by default_box (with default_box_create_on_get, or as the parent of a box_dots assignment) not being found as attributes and skipping the box_duplicates check: after box["my-key.x"] = 1, box.my_key was an empty Box (thanks to deadmigisnow)
+* Fixing reading a slice of a BoxList with item comments evaluating index objects twice, which could put comments on the wrong items (thanks to leofratu)
+* Fixing BoxList.to_toml() raising AttributeError instead of BoxError when neither tomli-w nor toml is installed (thanks to cosmoh8sgrass)
 
 Behavior changes
 
+* Fixing #423 to_yaml writing tuples, so also the lists of a frozen Box, with a "!!python/tuple" tag that from_yaml could not read when PyYAML is the YAML library. They are now plain sequences as with ruamel.yaml: yaml.load(Box(a=(1,)).to_yaml(), Loader=yaml.FullLoader) now gives {"a": [1]}, previously {"a": (1,)}. Tuples used as keys or held inside other Python objects keep the tag (thanks to Harsh Narain)
 * Fixing to_toml() silently losing None values when the toml package is the writer, as with python-box[all] and python-box[toml]: Box(a=1, n=None).to_toml() now raises TypeError naming the key, the same as with tomli-w, previously it gave "a = 1" without n. A None inside a list was written as the string "None" and now raises too (thanks to Turkish)
+* Fixing attribute assignment changing another key than attribute access reads: with Box({"user_id": 1, "user-id": 20}), box.user_id = 5 now sets "user_id", previously it changed "user-id" (thanks to 404rez)
+* Fixing ConfigBox attributes of keys that are not valid names only being found in the exact case: ConfigBox({"max-retries": 3}).MAX_RETRIES is 3 again as in Box 7, previously it raised BoxKeyError, .int("MAX_RETRIES", 9) returned 9 and box.MAX_RETRIES = 5 added a second key (thanks to juno-kyojin)
+* Fixing ConfigBox.list() failing when the value already is a list or tuple, it now returns a copy as a list. An empty string or "[]" now gives [], previously [""], and other values raise BoxTypeError (thanks to baimo)
+* Fixing ConfigBox merge_update() and + renaming and moving keys before the values are merged: merging {"New": 2, "EXISTING": 3} into ConfigBox(Existing=1) now gives the order New, EXISTING, previously EXISTING, New. A rejected value or option no longer renames keys (thanks to Zaid Abu Baker)
+* Fixing a Box built from or updated with another Box changing the options of that Box's BoxLists: after Box(other), a box_dots path such as other["rows[0].a"] raised TypeError. A BoxList with other options than the Box it is put in is now copied, previously both Boxes shared it (thanks to ZhenyangZent)
+* Fixing subtracting from a frozen Box leaving the nested Boxes of the result mutable, so it could not be hashed: (Box({"a": {"x": 1}}, frozen_box=True) - {}).a.x = 2 now raises BoxError (thanks to Ishaan Harish)
+* Fixing keys(dotted=True) and items(dotted=True) leaving out int keys that box_dots paths reach: Box({"ports": {80: "http"}}, box_dots=True).keys(dotted=True) now gives ["ports.80"], previously ["ports"] (thanks to Daniil Pak)
+* Fixing box_dots paths that go through a list not reaching int keys: with {"l": [{5: "x"}]}, box["l[0].5"] = "y" now changes the key 5, previously it added a second key "5", and reading it raised BoxKeyError (thanks to Daniil Pak)
+* Fixing SBox and DDBox not protecting the method names that Box protects, such as merge_update, set_comment and to_msgpack: setting one as an attribute now raises BoxKeyError, previously it stored a key that attribute access could not reach (thanks to Karim Masmoudi)
+* Fixing from_toml("") and from_toon("") raising BoxError, they now return an empty Box, so an empty Box survives a round trip (thanks to Leon Saier)
+* Fixing BoxList.from_toml() accepting a value that is not a list: BoxList.from_toml('toml = "hi"') now raises BoxError, previously it returned BoxList(["h", "i"]) (thanks to cosmoh8sgrass)
 
 Version 8.3.0
 -------------
