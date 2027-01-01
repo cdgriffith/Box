@@ -1256,6 +1256,9 @@ class Box(dict):
     def _update_store(self, key, value):
         self.__setitem__(key, value)
 
+    def _after_merge_update_item(self, key):
+        """Called after an individual merge_update entry has succeeded."""
+
     def merge_update(self, *args, **kwargs):
         """
         Recursively update the Box, merging nested dictionaries instead of
@@ -1349,12 +1352,15 @@ class Box(dict):
                 if hasattr(single_arg, "keys"):
                     for k in single_arg.keys():  # by keys(), as dict.update does; see update()
                         convert_and_set(k, single_arg[k])
+                        self._after_merge_update_item(k)
                 else:
                     for k, v in single_arg:
                         convert_and_set(k, v)
+                        self._after_merge_update_item(k)
 
             for key in kwargs:
                 convert_and_set(key, kwargs[key])
+                self._after_merge_update_item(key)
 
         finally:
             if force_unfrozen:

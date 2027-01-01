@@ -241,22 +241,14 @@ class ConfigBox(Box):
                 raise
             self._ci_after_write(k, len_before, was_present)
 
+    def _after_merge_update_item(self, key):
+        # An in-place merge can bypass __setitem__. Adopt the incoming spelling
+        # only after that entry has succeeded. An ordinary write handled it already.
+        self._ci_take_over(self._ci_stored(key), keep_value=True)
+
     def merge_update(self, *args, **kwargs):
-        # Give existing keys the incoming spelling first, so the merge itself then matches exactly
         if not kwargs.get("_force_unfrozen"):
             self._ci_check_frozen()
-        if len(args) == 1 and args[0] is not None:
-            if hasattr(args[0], "keys"):
-                incoming = list(args[0].keys())
-            else:
-                # Both the outer iterable and its pairs may be one-shot iterators.
-                args = ([tuple(pair) for pair in args[0]],)
-                incoming = [k for k, _ in args[0]]
-        else:
-            incoming = []
-        incoming.extend(k for k in kwargs if k not in ("box_merge_lists", "_force_unfrozen"))
-        for k in incoming:
-            self._ci_take_over(self._ci_stored(k), keep_value=True)
         return super().merge_update(*args, **kwargs)
 
     def _flush_pending_parent(self):
