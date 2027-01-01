@@ -157,4 +157,3 @@ Suggestions and bug reporting:
 
 - Mrunmayee Daware (Mrun25)
 - Peter Olkhovets (peterolkhov)
-- Leon Saier (N1d1as)
