@@ -20,6 +20,7 @@ from box import comments as _comments
 from box.box import (
     _LONG_PATH,  # ty: ignore[missing-module-member]
     _BoxTuple,  # ty: ignore[missing-module-member]
+    _child_item,  # ty: ignore[missing-module-member]
     _dotted_list_keys,  # ty: ignore[missing-module-member]
     _in_child,  # ty: ignore[missing-module-member]
 )
@@ -102,7 +103,7 @@ class BoxList(list):
                 return value
             children = item[len(list_pos.group()) :].lstrip(".")
             if len(item) > _LONG_PATH and isinstance(value, (box.Box, BoxList, _BoxTuple)):
-                return _in_child(value.__getitem__, children, _ignore_default)
+                return _child_item(value, children, _ignore_default)
             if _ignore_default and isinstance(value, (box.Box, BoxList)):
                 return value.__getitem__(children, _ignore_default=True)
             return value[children]
@@ -488,6 +489,7 @@ class BoxList(list):
             if name in state:
                 self.__dict__[name] = state[name]
 
+    @limit_recursion
     def __hash__(self) -> int:  # type: ignore[override]
         if self.box_options.get("frozen_box"):
             if any(item is self for item in self):

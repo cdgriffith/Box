@@ -7,8 +7,10 @@ from box.box import Box, _camel_killer, _get_property_func, _parse_box_dots  # t
 from box.box_list import BoxList, _list_pos_re  # ty: ignore[missing-module-member]
 from box.config_box import ConfigBox
 from box.exceptions import BoxKeyError
+from box.recursion import limit_recursion
 
 
+@limit_recursion
 def _existing_destination(target, key):
     """Check the destination used by item assignment without defaulting missing keys."""
     if isinstance(target, ConfigBox):

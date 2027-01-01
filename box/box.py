@@ -9,9 +9,11 @@ Improved dictionary access through dot notation with additional tools.
 from __future__ import annotations
 
 import copy
+import operator
 import re
 import warnings
 from collections.abc import Callable, Generator, Iterable, Mapping
+from functools import partial
 from inspect import signature
 from keyword import iskeyword
 from os import PathLike
@@ -100,6 +102,13 @@ def _in_child(method, *args):
     return method(*args)
 
 
+def _child_item(child, key, _ignore_default):
+    """``child[key]`` for the rest of a long path, through the same calls as a short one"""
+    if _ignore_default:
+        return _in_child(partial(child.__getitem__, key, _ignore_default=True))
+    return _in_child(operator.getitem, child, key)
+
+
 class _BoxTuple(tuple):
     """
     The tuple ``frozen_box`` stores a list as. Unlike a plain tuple it can carry comments (#184) and
@@ -116,7 +125,7 @@ class _BoxTuple(tuple):
             if not children:
                 return value
             if len(item) > _LONG_PATH and isinstance(value, (Box, box.BoxList, _BoxTuple)):
-                return _in_child(value.__getitem__, children, _ignore_default)
+                return _child_item(value, children, _ignore_default)
             if _ignore_default and isinstance(value, (Box, box.BoxList, _BoxTuple)):
                 return value.__getitem__(children, _ignore_default=True)
             return value[children]
@@ -173,24 +182,24 @@ class _BoxTuple(tuple):
 
 
 def _recursive_tuples(iterable, box_class, recreate_tuples=False, **kwargs):
-    # Python 3.15 does not count calls that pass **kwargs towards the recursion limit, so the recursion is in here
-    @limit_recursion
-    def convert(items):
-        out = _BoxTuple(
-            [
-                box_class(i, **kwargs)
-                if isinstance(i, dict)
-                else convert(i)
-                if isinstance(i, list) or (recreate_tuples and isinstance(i, tuple))
-                else i
-                for i in items
-            ]
-        )
-        if isinstance(items, box.BoxList):
-            items._comment_copy_to(out)
-        return out
+    # Python 3.15 does not count calls that pass **kwargs towards the recursion limit, so the recursion passes a dict
+    return _convert_tuples(iterable, box_class, recreate_tuples, kwargs)
 
-    return convert(iterable)
+
+@limit_recursion
+def _convert_tuples(items, box_class, recreate_tuples, kwargs):
+    out_list = []
+    for i in items:
+        if isinstance(i, dict):
+            out_list.append(box_class(i, **kwargs))
+        elif isinstance(i, list) or (recreate_tuples and isinstance(i, tuple)):
+            out_list.append(_convert_tuples(i, box_class, recreate_tuples, kwargs))
+        else:
+            out_list.append(i)
+    out = _BoxTuple(out_list)
+    if isinstance(items, box.BoxList):
+        items._comment_copy_to(out)
+    return out
 
 
 @limit_recursion
@@ -245,6 +254,7 @@ def _get_dot_paths(bx, current=""):
     yield from handle_dicts(bx, current)
 
 
+@limit_recursion
 def _dotted_list_keys(items):
     """The box_dots path of every value in a BoxList or _BoxTuple, relative to it, such as ``"[0].key"``"""
     keys = []
@@ -538,12 +548,13 @@ class Box(dict):
             if item not in other:
                 output[item] = self[item]
             elif isinstance(self.get(item), Box) and isinstance(other.get(item), Box):
-                output[item] = self[item] - other[item]
+                output[item] = _in_child(operator.sub, self[item], other[item])
                 if not output[item]:
                     del output[item]
         output._box_config["frozen_box"] = frozen
         return output
 
+    @limit_recursion
     def __hash__(self):
         if self._box_config["frozen_box"]:
             hashing = 54321
@@ -617,7 +628,7 @@ class Box(dict):
             added = False
             if isinstance(key, str):
                 if isinstance(value, Box):
-                    for sub_key in value.keys(dotted=True):
+                    for sub_key in _in_child(partial(value.keys, dotted=True)):
                         keys.add(f"{key}.{sub_key}")
                         added = True
                 elif isinstance(value, (box.BoxList, _BoxTuple)):
@@ -894,7 +905,7 @@ class Box(dict):
                         children = child.__dots_int_key(children)
                     if hasattr(child, "__getitem__"):
                         if len(item) > _LONG_PATH and isinstance(child, (Box, box.BoxList, _BoxTuple)):
-                            return _in_child(child.__getitem__, children, _ignore_default)
+                            return _child_item(child, children, _ignore_default)
                         if _ignore_default and isinstance(child, (Box, box.BoxList, _BoxTuple)):
                             return child.__getitem__(children, _ignore_default=True)
                         return child[children]
@@ -1309,6 +1320,7 @@ class Box(dict):
 
         try:
 
+            @limit_recursion
             def merge_lists(target, incoming):
                 # Element by element: dicts at the same index are merged recursively, lists at the
                 # same index are merged the same way, anything else is replaced by the incoming
