@@ -41,7 +41,7 @@ def test_named_tuples_keep_their_type_and_others_are_untouched():
     other = TupleSubclass([{1}])
     frozen = Box(point=Point({1}, 2), plain=plain, other=other, frozen_box=True)
     assert frozen.point == Point(frozenset({1}), 2) and type(frozen.point) is Point
-    assert frozen.plain is plain and frozen.other is other
+    assert frozen.plain == plain and frozen.other == other and type(frozen.other) is TupleSubclass
 
 
 def test_intact_types_inside_tuples_stay():

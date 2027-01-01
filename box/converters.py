@@ -93,22 +93,24 @@ except ImportError:
 yaml_available = pyyaml_available or ruamel_available
 
 
+def _can_freeze(value, intact_types=None):
+    if intact_types and isinstance(value, intact_types):
+        return False
+    if isinstance(value, tuple):
+        return any(_can_freeze(item, intact_types) for item in value)
+    return isinstance(value, (*_MUTABLE_SETS, bytearray))
+
+
 def _frozen_value(value, intact_types=None):
     """The form a frozen Box stores: sets and bytearrays, also inside tuples, become frozenset and bytes"""
-    if intact_types and isinstance(value, intact_types):
+    if not _can_freeze(value, intact_types):
         return value
-    if isinstance(value, _MUTABLE_SETS):
-        return frozenset(value)
-    if isinstance(value, bytearray):
-        return bytes(value)
     if isinstance(value, tuple):
+        if type(value) is not tuple and not hasattr(value, "_make"):
+            return value  # A tuple subclass may not accept its items as its only argument
         items = [_frozen_value(item, intact_types) for item in value]
-        if any(new is not old for new, old in zip(items, value)):
-            if type(value) is tuple:
-                return tuple(items)
-            if hasattr(value, "_make"):
-                return value._make(items)
-    return value
+        return tuple(items) if type(value) is tuple else value._make(items)
+    return bytes(value) if isinstance(value, bytearray) else frozenset(value)
 
 
 def _represent_frozensets_as_sets(representer):
