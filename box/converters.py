@@ -6,10 +6,10 @@ from __future__ import annotations
 import csv
 import json
 import tomllib
-from io import StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 from os import PathLike
 from pathlib import Path
-from typing import IO, Any, cast
+from typing import Any, cast
 
 from box.exceptions import BoxError
 
@@ -126,14 +126,28 @@ def _exists(filename: str | PathLike, create: bool = False) -> Path:
     return path
 
 
+def _encode_text(text: str, encoding: str, errors: str, newline: str | None = None) -> bytes:
+    """The bytes a file opened with these options would hold after writing ``text``"""
+    out = BytesIO()
+    stream = TextIOWrapper(out, encoding=encoding, errors=errors, newline=newline)
+    stream.write(text)
+    stream.flush()
+    return out.getvalue()
+
+
+def _write_file(filename: str | PathLike, data: bytes) -> None:
+    """Only takes finished output, as opening the file first would empty it before a conversion that then fails"""
+    _exists(filename, create=True).write_bytes(data)
+
+
 def _to_json(
     obj, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict", **json_kwargs
 ):
     json_kwargs.setdefault("ensure_ascii", False)
     if filename:
-        _exists(filename, create=True)
-        with open(filename, "w", encoding=encoding, errors=errors) as f:
-            json.dump(obj, f, **json_kwargs)
+        with StringIO() as string_stream:
+            json.dump(obj, string_stream, **json_kwargs)
+            _write_file(filename, _encode_text(string_stream.getvalue(), encoding, errors))
     else:
         return json.dumps(obj, **json_kwargs)
 
@@ -201,22 +215,15 @@ def _to_yaml(
             setattr(yaml_dumper, attr, value)
         return yaml_dumper.dump(obj, stream=stream, **yaml_kwargs)
 
-    def pyyaml_dump(stream=None):
-        return yaml.dump(
-            obj, stream=stream, default_flow_style=default_flow_style, width=width, sort_keys=sort_keys, **yaml_kwargs
-        )
-
-    if filename:
-        _exists(filename, create=True)
-        with open(filename, "w", encoding=encoding, errors=errors) as f:
-            if ruamel_available:
-                return ruamel_dump(f)
-            return pyyaml_dump(f)
     if ruamel_available:
         with StringIO() as string_stream:
             ruamel_dump(string_stream)
-            return string_stream.getvalue()
-    return pyyaml_dump()
+            text = string_stream.getvalue()
+    else:
+        text = yaml.dump(obj, default_flow_style=default_flow_style, width=width, sort_keys=sort_keys, **yaml_kwargs)
+    if not filename:
+        return text
+    _write_file(filename, _encode_text(text, encoding, errors))
 
 
 def _ruamel_to_builtin(obj):
@@ -326,14 +333,15 @@ def _check_toml_serializable(obj, path: str = "") -> None:
 def _to_toml(obj, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict"):
     _check_toml_serializable(obj)
     if filename:
-        _exists(filename, create=True)
         if toml_write_library.__name__ == "toml":  # type: ignore
             # The toml package writes text, tomli-w writes bytes
-            with open(filename, "w", encoding=encoding, errors=errors) as f:
-                toml_write_library.dump(obj, f)  # type: ignore
+            with StringIO() as string_stream:
+                toml_write_library.dump(obj, string_stream)  # type: ignore
+                _write_file(filename, _encode_text(string_stream.getvalue(), encoding, errors))
         else:
-            with open(filename, "wb") as f:
-                toml_write_library.dump(obj, f)  # type: ignore
+            with BytesIO() as bytes_stream:
+                toml_write_library.dump(obj, bytes_stream)  # type: ignore
+                _write_file(filename, bytes_stream.getvalue())
     else:
         return toml_write_library.dumps(obj)  # type: ignore
 
@@ -356,12 +364,10 @@ def _from_toml(
 
 
 def _to_msgpack(obj, filename: str | PathLike | None = None, **kwargs):
-    if filename:
-        _exists(filename, create=True)
-        with open(filename, "wb") as f:
-            msgpack.pack(obj, f, **kwargs)  # ty: ignore[missing-union-attribute]
-    else:
-        return msgpack.packb(obj, **kwargs)  # ty: ignore[missing-union-attribute]
+    data = msgpack.packb(obj, **kwargs)  # ty: ignore[missing-union-attribute]
+    if not filename:
+        return data
+    _write_file(filename, data)
 
 
 def _from_msgpack(msgpack_bytes: bytes | None = None, filename: str | PathLike | None = None, **kwargs):
@@ -377,12 +383,10 @@ def _from_msgpack(msgpack_bytes: bytes | None = None, filename: str | PathLike |
 
 
 def _to_toon(obj, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict", **kwargs):
-    if filename:
-        _exists(filename, create=True)
-        with open(filename, "w", encoding=encoding, errors=errors) as f:
-            f.write(toon_encode(obj, **kwargs))
-    else:
-        return toon_encode(obj, **kwargs)
+    text = toon_encode(obj, **kwargs)
+    if not filename:
+        return text
+    _write_file(filename, _encode_text(text, encoding, errors))
 
 
 def _from_toon(
@@ -423,19 +427,14 @@ def _to_csv(
         if row_columns != columns:
             raise BoxError("BoxList must contain the same dictionary structure for every item to convert to csv")
 
-    out_data: IO[str]
-    if filename:
-        _exists(filename, create=True)
-        out_data = open(filename, "w", encoding=encoding, errors=errors, newline="")
-    else:
-        out_data = StringIO("")
+    out_data = StringIO("")
     writer = csv.DictWriter(out_data, fieldnames=csv_column_names, **kwargs)
     writer.writeheader()
     for data in box_list:
         writer.writerow(data)
     if not filename:
-        return out_data.getvalue()  # type: ignore
-    out_data.close()
+        return out_data.getvalue()
+    _write_file(filename, _encode_text(out_data.getvalue(), encoding, errors, newline=""))
 
 
 def _from_csv(

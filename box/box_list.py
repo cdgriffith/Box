@@ -20,6 +20,7 @@ from box import comments as _comments
 from box.box import _dots_child_key, _dotted_list_keys  # ty: ignore[missing-module-member]
 from box.converters import (
     BOX_PARAMETERS,
+    _encode_text,
     _from_csv,
     _from_json,
     _from_msgpack,
@@ -526,8 +527,9 @@ class BoxList(list):
             lines = [_to_json(item, filename=None, encoding=encoding, errors=errors, **json_kwargs) for item in self]
             text = "\n".join(lines)
             if filename:
-                with open(filename, "w", encoding=encoding, errors=errors) as f:
-                    f.write(text)
+                data = _encode_text(text, encoding, errors)
+                with open(filename, "wb") as f:
+                    f.write(data)
             else:
                 return text
         else:
