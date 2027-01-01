@@ -237,7 +237,7 @@ def _dotted_list_keys(items):
     for idx, item in enumerate(items):
         added = False
         if isinstance(item, Box):
-            for key in item.keys(dotted=True):
+            for key in item._dotted_keys(nested=True):
                 keys.append(f"[{idx}].{key}")
                 added = True
         elif isinstance(item, (box.BoxList, _BoxTuple)):
@@ -598,13 +598,22 @@ class Box(dict):
         if not self._box_config["box_dots"]:
             raise BoxError("Cannot return dotted keys as this Box does not have `box_dots` enabled")
 
+        return self._dotted_keys(nested=False)
+
+    def _dotted_keys(self, *, nested: bool):
         keys = set()
         for key, value in self.items():
             added = False
             # An int key can be a path segment too, see __dots_int_key. bool is an int, but "True" isn't digits
             if isinstance(key, (str, int)) and not isinstance(key, bool):
+                # A string key wins for every path through this segment. Only
+                # a top-level integer can still be addressed directly as an int.
+                if isinstance(key, int) and dict.__contains__(self, str(key)):
+                    if not nested:
+                        keys.add(key)
+                    continue
                 if isinstance(value, Box):
-                    for sub_key in value.keys(dotted=True):
+                    for sub_key in value._dotted_keys(nested=True):
                         keys.add(f"{key}.{sub_key}")
                         added = True
                 elif isinstance(value, (box.BoxList, _BoxTuple)):

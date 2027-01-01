@@ -316,6 +316,25 @@ class TestBoxDots:
         bx = Box({"a": {2: "int", "2": "str"}}, box_dots=True)
         assert bx.items(dotted=True) == [("a.2", "str")]
 
+    @pytest.mark.parametrize("frozen", [False, True])
+    def test_dotted_items_skip_shadowed_integer_paths(self, frozen):
+        data = {
+            1: {"old": 1},
+            "1": {"new": 2},
+            "ports": {80: {"name": "http"}, "80": "redirect"},
+            "rows": [{2: ["old"], "2": {"value": 3}}],
+        }
+        bx = Box(data, box_dots=True, frozen_box=frozen)
+
+        # Only the top-level integer key can be looked up without converting it to a string.
+        assert dict(bx.items(dotted=True)) == {
+            1: {"old": 1},
+            "1.new": 2,
+            "ports.80": "redirect",
+            "rows[0].2.value": 3,
+        }
+        assert bx.ports[80].name == "http"
+
     def test_keys_dotted_leave_out_keys_no_path_reaches(self):
         bx = Box({"a": {None: 1, True: 2, (1, 2): 3, 1.5: 4, "b": 5}}, box_dots=True)
         assert bx.items(dotted=True) == [("a.b", 5)]

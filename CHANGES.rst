@@ -3,6 +3,7 @@ Changelog
 Version 8.4.0
 -------------
 
+* Fixing keys(dotted=True) listing unreachable paths and items(dotted=True) raising an error when an integer key and its string equivalent have different children (thanks to laoyuansu)
 * Adding csv writer options such as delimiter and quoting to BoxList.to_csv(), matching the reader options of BoxList.from_csv() (thanks to joy670)
 * Changing attribute conversion of keys such as "remote-id", "class" and 42 to no longer copy the Box configuration, which makes building a Box from such keys faster (thanks to lkjsxc)
 * Changing in-place repetition of a BoxList with item comments to read the original comments only once, its runtime grew quadratically with the count (thanks to leofratu)
