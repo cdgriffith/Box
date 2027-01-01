@@ -1,10 +1,5 @@
 Changelog
 
-Unreleased
-----------
-
-* Fixing Box.merge_update() (and +, +=) raising AttributeError when merging a dict into an existing dict subclass preserved via box_intact_types (thanks to mzmzgithub)
-
 Version 8.4.0
 -------------
 
