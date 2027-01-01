@@ -8,6 +8,8 @@ import operator
 import os
 import pickle
 import shutil
+import subprocess
+import sys
 from io import StringIO
 from pathlib import Path
 
@@ -457,6 +459,53 @@ class TestBoxList:
 
         with pytest.raises(BoxError):
             BoxList.from_toml(toml_list, "bad_key")
+
+    def test_box_list_to_toml_without_writer(self, tmp_path):
+        out = tmp_path / "out.toml"
+        script = f"""
+import sys
+sys.modules["tomli_w"] = None
+sys.modules["toml"] = None
+from box import BoxError, BoxList
+
+for call in (
+    lambda: BoxList([1, 2]).to_toml(),
+    lambda: BoxList([1, 2]).to_toml(filename={str(out)!r}),
+):
+    try:
+        call()
+    except BoxError as err:
+        assert "tomli-w" in str(err), str(err)
+    else:
+        raise AssertionError("expected BoxError")
+"""
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
+        assert result.returncode == 0, result.stderr
+        assert not out.exists()
+
+    @pytest.mark.parametrize(
+        ("toml_string", "expected_type"),
+        [
+            ('toml = "hello"', "str"),
+            ("toml = {a = 1}", "dict"),
+            ("toml = 123", "int"),
+            ("toml = true", "bool"),
+        ],
+    )
+    def test_box_list_from_toml_non_list_raises(self, toml_string, expected_type):
+        with pytest.raises(BoxError, match=expected_type):
+            BoxList.from_toml(toml_string=toml_string)
+
+    def test_box_list_from_toml_non_list_custom_key_and_file(self, tmp_path):
+        with pytest.raises(BoxError, match="items"):
+            BoxList.from_toml(toml_string='items = "not a list"', key_name="items")
+
+        path = tmp_path / "non_list.toml"
+        path.write_text("items = {a = 1}\n", encoding="utf-8")
+        with pytest.raises(BoxError, match="dict"):
+            BoxList.from_toml(filename=path, key_name="items")
+
+        assert BoxList.from_toml(toml_string="items = []", key_name="items") == []
 
     def test_intact_types_list(self):
         class MyList(list):
