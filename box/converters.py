@@ -311,7 +311,20 @@ def _load_yaml(
     return data
 
 
+def _check_toml_serializable(obj, path: str = "") -> None:
+    """TOML has no null, and the toml package silently drops a None value instead of failing."""
+    if obj is None:
+        raise TypeError(f"None is not TOML serializable, at {path or 'the top level'}")
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            _check_toml_serializable(value, f"{path}.{key}" if path else str(key))
+    elif isinstance(obj, (list, tuple)):
+        for index, value in enumerate(obj):
+            _check_toml_serializable(value, f"{path}[{index}]")
+
+
 def _to_toml(obj, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict"):
+    _check_toml_serializable(obj)
     if filename:
         _exists(filename, create=True)
         if toml_write_library.__name__ == "toml":  # type: ignore
