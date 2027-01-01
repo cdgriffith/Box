@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from box import Box, BoxList, DDBox
+from box import Box, BoxList, ConfigBox, DDBox
 from box.exceptions import BoxTypeError
 from box.recursion import limit_recursion
 
@@ -64,3 +64,32 @@ def test_limit_recursion():
     assert limit_recursion(function) is function
     if sys.implementation.name != "pypy":
         assert limit_recursion(len) is not len and limit_recursion(len)("ab") == 2
+
+
+@pytest.mark.skipif(sys.implementation.name == "pypy", reason="PyPy's own limit depends on the stack")
+def test_compiled_functions_are_limited_to_the_depth_of_python_functions():
+    """Compiled wheels for 3.12 and 3.13 needed more than 2 MB of stack for data that is 750 levels deep"""
+    depth = 0
+
+    class NotAFunction:
+        def __call__(self):
+            nonlocal depth
+            depth += 1
+            return counted()
+
+    counted = limit_recursion(NotAFunction())
+    with pytest.raises(RecursionError):
+        counted()
+    assert depth <= sys.getrecursionlimit() / 3
+
+
+@pytest.mark.skipif(sys.implementation.name == "pypy", reason="PyPy's own limit depends on the stack")
+@pytest.mark.parametrize("box_class", [Box, ConfigBox])
+def test_writing_below_thousands_of_missing_keys(box_class):
+    """Ended the process when compiled"""
+    bx = node = box_class(default_box=True, box_namespace=False)
+    for _ in range(50_000):
+        node = node["a"]
+    with pytest.raises(RecursionError):
+        node["x"] = 1
+    assert bx == {}

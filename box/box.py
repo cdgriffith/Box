@@ -917,6 +917,7 @@ class Box(dict):
             raise BoxKeyError(str(err)) from _exception_cause(err)
         return value
 
+    @limit_recursion
     def _flush_pending_parent(self):
         """
         With `default_box_create_on_get=False` a missing key returns an ephemeral child Box that is

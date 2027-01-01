@@ -20,14 +20,23 @@ __all__ = ["limit_recursion"]
 
 def limit_recursion(function: Callable) -> Callable:
     """
-    Call a compiled function through a Python function, as those count. Python functions stay as they are, and so
+    Call a compiled function through Python functions, as those count. Python functions stay as they are, and so
     does everything on PyPy, whose C API emulation can't pass on a RecursionError.
+
+    One call for every level of the data would allow about 1000 levels, which take 3 MB of stack. Windows and
+    some threads have less, so three are made. Data can then be nested about as deep as in the pure Python version.
     """
     if isinstance(function, FunctionType) or sys.implementation.name == "pypy":
         return function
 
+    def call(args, kwargs):
+        return function(*args, **kwargs)
+
+    def call_again(args, kwargs):
+        return call(args, kwargs)
+
     @wraps(function)
     def counted(*args, **kwargs):
-        return function(*args, **kwargs)
+        return call_again(args, kwargs)
 
     return counted

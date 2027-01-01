@@ -7,6 +7,7 @@ import builtins
 # The private helpers are left out of the shipped .pyi stubs, which type checkers read instead of this source
 from box.box import Box, _camel_killer, _parse_box_dots  # ty: ignore[missing-module-member]
 from box.exceptions import BoxError, BoxTypeError
+from box.recursion import limit_recursion
 
 
 class ConfigBox(Box):
@@ -259,6 +260,7 @@ class ConfigBox(Box):
             self._ci_take_over(self._ci_stored(k), keep_value=True)
         return super().merge_update(*args, **kwargs)
 
+    @limit_recursion
     def _flush_pending_parent(self):
         pending = self._box_config.get("__pending_parent")
         if pending is not None:
