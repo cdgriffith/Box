@@ -19,6 +19,7 @@ msgpack_available = True
 
 try:
     from ruamel.yaml import YAML, version_info
+    from ruamel.yaml.comments import CommentedSet
 except ImportError:  # pragma: no cover (depends on installed packages)
     ruamel_available = False
 else:
@@ -29,6 +30,8 @@ try:
     import yaml
 except ImportError:  # pragma: no cover (depends on installed packages)
     pyyaml_available = False
+
+_MUTABLE_SETS: tuple[type, ...] = (set, CommentedSet) if ruamel_available else (set,)
 
 MISSING_PARSER_ERROR = "No YAML Parser available, please install ruamel.yaml>=0.17 or PyYAML"
 
@@ -89,6 +92,37 @@ except ImportError:
 
 yaml_available = pyyaml_available or ruamel_available
 
+
+def _can_freeze(value, intact_types=None):
+    if intact_types and isinstance(value, intact_types):
+        return False
+    if isinstance(value, tuple):
+        return any(_can_freeze(item, intact_types) for item in value)
+    return isinstance(value, (*_MUTABLE_SETS, bytearray))
+
+
+def _frozen_value(value, intact_types=None):
+    """The form a frozen Box stores: sets and bytearrays, also inside tuples, become frozenset and bytes"""
+    if not _can_freeze(value, intact_types):
+        return value
+    if isinstance(value, tuple):
+        if type(value) is not tuple and not hasattr(value, "_make"):
+            return value  # A tuple subclass may not accept its items as its only argument
+        items = [_frozen_value(item, intact_types) for item in value]
+        return tuple(items) if type(value) is tuple else value._make(items)
+    return bytes(value) if isinstance(value, bytearray) else frozenset(value)
+
+
+def _represent_frozensets_as_sets(representer):
+    """Write a frozenset, as a frozen Box stores its sets, the same as a set unless the user registered another way"""
+    representers = representer.yaml_representers
+    if set in representers and frozenset not in representers:
+        representer.yaml_representers = {
+            **representers,
+            frozenset: lambda rep, data: rep.yaml_representers[set](rep, set(data)),
+        }
+
+
 if pyyaml_available:  # pragma: no branch (depends on installed packages)
     _MAP_TAG = "tag:yaml.org,2002:map"
     _SEQ_TAG = "tag:yaml.org,2002:seq"
@@ -99,6 +133,10 @@ if pyyaml_available:  # pragma: no branch (depends on installed packages)
         PyYAML's default Dumper, writing tuple values as plain sequences as ruamel.yaml does. A frozen Box
         stores its lists as tuples, and the "!!python/tuple" tag cannot be read back by from_yaml.
         """
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            _represent_frozensets_as_sets(self)
 
         def serialize(self, node):
             _untag_tuple_values(node)
@@ -257,6 +295,7 @@ def _to_yaml(
             yaml_dumper.representer.sort_base_mapping_type_on_output = sort_keys
         for attr, value in ruamel_attrs.items():
             setattr(yaml_dumper, attr, value)
+        _represent_frozensets_as_sets(yaml_dumper.representer)
         return yaml_dumper.dump(obj, stream=stream, **yaml_kwargs)
 
     if ruamel_available:

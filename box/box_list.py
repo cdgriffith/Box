@@ -27,6 +27,7 @@ from box.converters import (
     _from_toml,
     _from_toon,
     _from_yaml_with_comments,
+    _frozen_value,
     _to_csv,
     _to_json,
     _to_msgpack,
@@ -228,6 +229,8 @@ class BoxList(list):
         return False
 
     def _convert(self, p_object):
+        if self.box_options.get("frozen_box"):
+            p_object = _frozen_value(p_object, self.box_options.get("box_intact_types"))
         if isinstance(p_object, dict) and not self._is_intact_type(p_object):
             p_object = self.box_options["box_class"](p_object, **self.box_options)
         elif isinstance(p_object, box.Box):

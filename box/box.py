@@ -26,6 +26,7 @@ from box.converters import (
     _from_toml,
     _from_toon,
     _from_yaml_with_comments,
+    _frozen_value,
     _to_json,
     _to_msgpack,
     _to_toml,
@@ -167,6 +168,8 @@ def _recursive_tuples(iterable, box_class, recreate_tuples=False, **kwargs):
             out_list.append(box_class(i, **kwargs))
         elif isinstance(i, list) or (recreate_tuples and isinstance(i, tuple)):
             out_list.append(_recursive_tuples(i, box_class, recreate_tuples, **kwargs))
+        elif kwargs.get("frozen_box"):
+            out_list.append(_frozen_value(i, kwargs.get("box_intact_types")))
         else:
             out_list.append(i)
     out = _BoxTuple(out_list)
@@ -827,6 +830,8 @@ class Box(dict):
         if self._box_config["conversion_box"]:
             safe_key = self._safe_attr(item)
             self._box_config["__safe_keys"][safe_key] = item
+        if self._box_config["frozen_box"]:
+            value = _frozen_value(value, self._box_config["box_intact_types"])
         if isinstance(value, (int, float, str, bytes, bytearray, bool, complex, set, frozenset)):
             return super().__setitem__(item, value)
         # If the value has already been converted or should not be converted, return it as-is

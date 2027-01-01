@@ -107,6 +107,7 @@ Code contributions:
 - deadmigisnow
 - 404rez
 - joy670
+- Abdullah Zia (abdullahtools90-hub)
 
 Suggestions and bug reporting:
 
