@@ -856,8 +856,8 @@ class BoxList(list):
         ):
             raise BoxError('toon is unavailable on this system, please install the "toon_format" package')
 
-    def to_csv(self, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict"):
-        return _to_csv(self, filename=filename, encoding=encoding, errors=errors)
+    def to_csv(self, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict", **kwargs):
+        return _to_csv(self, filename=filename, encoding=encoding, errors=errors, **kwargs)
 
     @classmethod
     def from_csv(
