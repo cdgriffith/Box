@@ -3,7 +3,6 @@ Changelog
 Version 8.4.0
 -------------
 
-* Fixing building a frozen Box with box_dots=True and default_box=True raising BoxError when a dotted key appears before a dict for the same prefix, e.g. Box({"a.b": 1, "a": {"c": 2}}, frozen_box=True, box_dots=True, default_box=True)
 * Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
 
 Behavior changes
