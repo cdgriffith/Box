@@ -1,11 +1,13 @@
 Changelog
 
-Unreleased
-----------
+Version 8.4.0
+-------------
+
+* Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
 
 Behavior changes
 
-* Fixing to_yaml writing tuples with a "!!python/tuple" tag when PyYAML is the YAML library, which from_yaml could not read back (affecting every frozen Box holding a list). Tuple values are now written as sequences, as with ruamel.yaml, except for tuples used as keys, shared across a key and value, or held inside other Python objects, which keep the tag. Code that loaded the output with yaml.FullLoader or yaml.UnsafeLoader now gets a list for these values: yaml.load(Box(a=(1,)).to_yaml(), Loader=yaml.FullLoader) returned {"a": (1,)} and now returns {"a": [1]}
+* Fixing to_toml() silently losing None values when the toml package is the writer, as with python-box[all] and python-box[toml]: Box(a=1, n=None).to_toml() now raises TypeError naming the key, the same as with tomli-w, previously it gave "a = 1" without n. A None inside a list was written as the string "None" and now raises too (thanks to Turkish)
 
 Version 8.3.0
 -------------

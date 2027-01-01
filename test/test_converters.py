@@ -144,6 +144,11 @@ class TestConverters:
         multiline_except = """    - name: \n        Roger\n        Rees\n      imdb: \n        nm0715953\n      role: \n        Sheriff\n        of \n        Rottingham\n    - name: \n        Amy \n        Yasbeck"""  # noqa: E501
         assert multiline_except in movie_string
 
+    @pytest.mark.parametrize("fmt", ["toml", "toon"])
+    def test_empty_document_round_trip(self, fmt):
+        text = getattr(Box(), f"to_{fmt}")()
+        assert getattr(Box, f"from_{fmt}")(text) == Box()
+
 
 class TestPyYamlTuples:
     @pytest.fixture(autouse=True)
