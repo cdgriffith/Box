@@ -117,3 +117,29 @@ def test_camel_killer_box_rejected_value_keeps_the_comment():
         box["PORT"] = "x"
     assert box.to_dict() == {"port": 1}
     assert box.get_comment("port") == {"eol": "note"}
+
+
+def test_list_accepts_an_existing_list_or_tuple():
+    # A config loaded from YAML/JSON already holds a list, not a string to split.
+    cns = ConfigBox({"hosts": ["a", "b"], "ports": ("80", "443"), "empty": []})
+    assert cns.list("hosts") == ["a", "b"]
+    assert cns.list("ports", mod=int) == [80, 443]
+    assert cns.list("empty") == []
+
+    # The result is a copy, mutating it does not change the box.
+    hosts = cns.list("hosts")
+    hosts.append("c")
+    assert cns.hosts == ["a", "b"]
+
+
+@pytest.mark.parametrize("value", ["", "[]", " [ ] "])
+def test_list_of_an_empty_string_is_empty(value):
+    assert ConfigBox({"hosts": value}).list("hosts") == []
+
+
+@pytest.mark.parametrize("value", [1, 1.5, True, None, {"a": 1}])
+def test_list_rejects_a_non_list_scalar(value):
+    from box.exceptions import BoxTypeError
+
+    with pytest.raises(BoxTypeError):
+        ConfigBox({"hosts": value}).list("hosts")

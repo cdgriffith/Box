@@ -73,6 +73,50 @@ class TestConfigBoxCaseInsensitive:
         cb.merge_update(iter([("server", {"x": 1})]))  # one-shot iterators are only consumed once
         assert cb.to_dict() == {"server": {"host": "h", "PORT": 2, "x": 1}}
 
+    @pytest.mark.parametrize(
+        "merge_type, value, incoming, expected",
+        [
+            (None, 1, 2, 2),
+            (None, {"Keep": 1}, {"New": 2}, {"Keep": 1, "New": 2}),
+            ("extend", [1], [2], [1, 2]),
+            ("unique", [1], [1, 2], [1, 2]),
+            ("merge", [{"Keep": 1}], [{"New": 2}], [{"Keep": 1, "New": 2}]),
+        ],
+    )
+    @pytest.mark.parametrize("conversion_box", [True, False])
+    def test_merge_update_applies_case_changes_in_write_order(
+        self, merge_type, value, incoming, expected, conversion_box
+    ):
+        cb = ConfigBox({"Existing": value}, conversion_box=conversion_box)
+        cb.set_comment("Existing", "keep the comment")
+        cb.merge_update([("New", 3), ("EXISTING", incoming)], box_merge_lists=merge_type)
+        assert list(cb.to_dict().items()) == [("New", 3), ("EXISTING", expected)]
+        assert cb.get_comment("existing") == {"eol": "keep the comment"}
+        assert cb["existing"] == expected
+
+    def test_merge_update_rejected_recast_does_not_rename_keys(self):
+        cb = ConfigBox({"Port": 80, "Host": "proxy"}, box_recast={"port": int})
+        cb.set_comment("Port", "listen port")
+        cb.set_comment("Host", "proxy hostname")
+        with pytest.raises(BoxError, match="Cannot convert"):
+            cb.merge_update([("port", "invalid"), ("host", "new")])
+        assert cb.to_dict() == {"Port": 80, "Host": "proxy"}
+        assert cb.get_comment("Port") == {"eol": "listen port"}
+        assert cb.get_comment("Host") == {"eol": "proxy hostname"}
+
+    def test_merge_update_invalid_strategy_does_not_rename_keys(self):
+        cb = ConfigBox({"Host": "proxy", "Port": 80})
+        with pytest.raises(BoxError, match="box_merge_lists"):
+            cb.merge_update({"host": "new"}, box_merge_lists="invalid")
+        assert list(cb.items()) == [("Host", "proxy"), ("Port", 80)]
+
+    def test_merge_update_partial_failure_does_not_rename_unprocessed_keys(self):
+        cb = ConfigBox({"First": 1, "Port": 80, "Host": "proxy"}, box_recast={"port": int})
+        with pytest.raises(BoxError, match="Cannot convert"):
+            cb.merge_update([("first", 2), ("port", "invalid"), ("host", "new")])
+        # merge_update is intentionally not atomic: the successful first write remains.
+        assert cb.to_dict() == {"first": 2, "Port": 80, "Host": "proxy"}
+
     def test_union_right_side_wins(self):
         assert (ConfigBox({"Foo": 1, "bar": 2}) | {"FOO": 3}).to_dict() == {"bar": 2, "FOO": 3}
 
