@@ -17,7 +17,12 @@ import box
 from box import comments as _comments
 
 # The private helpers are left out of the shipped .pyi stubs, which type checkers read instead of this source
-from box.box import _dotted_list_keys  # ty: ignore[missing-module-member]
+from box.box import (
+    _LONG_PATH,  # ty: ignore[missing-module-member]
+    _BoxTuple,  # ty: ignore[missing-module-member]
+    _dotted_list_keys,  # ty: ignore[missing-module-member]
+    _in_child,  # ty: ignore[missing-module-member]
+)
 from box.converters import (
     BOX_PARAMETERS,
     _from_csv,
@@ -96,6 +101,8 @@ class BoxList(list):
             if len(list_pos.group()) == len(item):
                 return value
             children = item[len(list_pos.group()) :].lstrip(".")
+            if len(item) > _LONG_PATH and isinstance(value, (box.Box, BoxList, _BoxTuple)):
+                return _in_child(value.__getitem__, children, _ignore_default)
             if _ignore_default and isinstance(value, (box.Box, BoxList)):
                 return value.__getitem__(children, _ignore_default=True)
             return value[children]
@@ -129,7 +136,7 @@ class BoxList(list):
             if len(list_pos.group()) == len(key):
                 return self.__delitem__(pos)
             if hasattr(self[pos], "__delitem__"):
-                return self[pos].__delitem__(key[len(list_pos.group()) :].lstrip("."))
+                return _in_child(self[pos].__delitem__, key[len(list_pos.group()) :].lstrip("."))
         if isinstance(key, slice) and self.__dict__.get("_box_comments"):
             key = _normalize_slice(key)
         elif not isinstance(key, slice) and hasattr(type(key), "__index__"):
@@ -162,7 +169,7 @@ class BoxList(list):
                         super().__setitem__(pos, box.BoxList(**self.box_options))
                 elif not isinstance(current, box.Box):
                     super().__setitem__(pos, self.box_options.get("box_class")(**self.box_options))  # ty: ignore[not-callable]
-            return super().__getitem__(pos).__setitem__(children, value)
+            return _in_child(super().__getitem__(pos).__setitem__, children, value)
         if isinstance(key, slice):
             if self.__dict__.get("_box_comments"):
                 key = _normalize_slice(key)
@@ -397,7 +404,7 @@ class BoxList(list):
                         return self, index
                     child = list.__getitem__(self, index)
                     if hasattr(child, "_comment_owner"):
-                        return child._comment_owner(rest)
+                        return _in_child(child._comment_owner, rest)
         raise BoxKeyError(f"{key!r} is not in the BoxList, comments can only be attached to existing items")
 
     def _comment_copy_to(self, other, offset=0, document=True):

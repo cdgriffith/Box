@@ -90,6 +90,16 @@ _tuple_pos_re = re.compile(r"\[(\d+)\]")
 _tuple_comment_index_re = re.compile(r"\[(-?\d+)\]")
 
 
+#: A shorter box_dots path can't lead to more calls than the recursion limit allows, so they need not count
+_LONG_PATH = 1000
+
+
+@limit_recursion
+def _in_child(method, *args):
+    """Go on with a box_dots path in the value its first part leads to, with a call that counts when compiled"""
+    return method(*args)
+
+
 class _BoxTuple(tuple):
     """
     The tuple ``frozen_box`` stores a list as. Unlike a plain tuple it can carry comments (#184) and
@@ -105,6 +115,8 @@ class _BoxTuple(tuple):
             children = item[list_pos.end() :].lstrip(".")
             if not children:
                 return value
+            if len(item) > _LONG_PATH and isinstance(value, (Box, box.BoxList, _BoxTuple)):
+                return _in_child(value.__getitem__, children, _ignore_default)
             if _ignore_default and isinstance(value, (Box, box.BoxList, _BoxTuple)):
                 return value.__getitem__(children, _ignore_default=True)
             return value[children]
@@ -582,7 +594,7 @@ class Box(dict):
                 return False
         it = self[first_item]
         if isinstance(it, Box):
-            return it.__dots_int_key(children) in it
+            return _in_child(it.__contains__, it.__dots_int_key(children))
         if isinstance(it, (box.BoxList, _BoxTuple)):
             # children is the rest of the path starting with "[", e.g. "[0].x"
             try:
@@ -881,6 +893,8 @@ class Box(dict):
                     if isinstance(child, Box):
                         children = child.__dots_int_key(children)
                     if hasattr(child, "__getitem__"):
+                        if len(item) > _LONG_PATH and isinstance(child, (Box, box.BoxList, _BoxTuple)):
+                            return _in_child(child.__getitem__, children, _ignore_default)
                         if _ignore_default and isinstance(child, (Box, box.BoxList, _BoxTuple)):
                             return child.__getitem__(children, _ignore_default=True)
                         return child[children]
@@ -980,9 +994,9 @@ class Box(dict):
             if dict.__contains__(self, first):
                 child = dict.__getitem__(self, first)
                 if isinstance(child, Box):
-                    return child._comment_owner(child.__dots_int_key(children))
+                    return _in_child(child._comment_owner, child.__dots_int_key(children))
                 if isinstance(child, (box.BoxList, _BoxTuple)):
-                    return child._comment_owner(children)
+                    return _in_child(child._comment_owner, children)
         raise BoxKeyError(f"{key!r} is not in the Box, comments can only be attached to existing keys")
 
     def _comment_copy_to(self, other):
@@ -1107,7 +1121,7 @@ class Box(dict):
             if isinstance(child, Box):
                 children = child.__dots_int_key(children)
             if hasattr(child, "__delitem__"):
-                return child.__delitem__(children)
+                return _in_child(child.__delitem__, children)
         if key not in self.keys() and self.__camel_destructive():
             if isinstance(key, str):
                 for each_key in self:

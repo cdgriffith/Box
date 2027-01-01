@@ -93,3 +93,36 @@ def test_writing_below_thousands_of_missing_keys(box_class):
     with pytest.raises(RecursionError):
         node["x"] = 1
     assert bx == {}
+
+
+def _looped():
+    items = BoxList([1, 2], box_dots=True)
+    list.__setitem__(items, 0, items)
+    bx = Box({"v": 1}, box_dots=True)
+    dict.__setitem__(bx, "a", bx)
+    dict.__setitem__(bx, "x", items)
+    return bx
+
+
+@pytest.mark.skipif(sys.implementation.name == "pypy", reason="PyPy's own limit depends on the stack")
+@pytest.mark.parametrize("path", ["a." * 20_000 + "v", "x" + "[0]" * 20_000 + "[1]"])
+def test_very_long_paths_through_a_loop_raise_instead_of_crashing(path):
+    for call in (
+        lambda: _looped()[path],
+        lambda: _looped().get(path),
+        lambda: path in _looped(),
+        lambda: _looped().__setitem__(path, 2),
+        lambda: _looped().__delitem__(path),
+        lambda: _looped().set_comment(path, "x"),
+    ):
+        with pytest.raises(RecursionError):
+            call()
+
+
+def test_long_paths():
+    long = "k" * 2000
+    data = {"a": {"b": {long: 1}}, "rows": [[{long: 2}]]}
+    for bx in (Box(data, box_dots=True), Box(data, box_dots=True, frozen_box=True)):
+        for path, value in ((f"a.b.{long}", 1), (f"rows[0][0].{long}", 2)):
+            assert bx[path] == bx.get(path) == value and path in bx and f"{path}x" not in bx
+            assert bx.get(f"{path}x", 3) == 3
