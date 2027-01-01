@@ -104,6 +104,7 @@ class _BoxTuple(tuple):
             children = item[list_pos.end() :].lstrip(".")
             if not children:
                 return value
+            children = _dots_child_key(value, children)
             if _ignore_default and isinstance(value, (Box, box.BoxList, _BoxTuple)):
                 return value.__getitem__(children, _ignore_default=True)
             return value[children]
@@ -145,7 +146,7 @@ class _BoxTuple(tuple):
                         return self, index
                     child = tuple.__getitem__(self, index)
                     if hasattr(child, "_comment_owner"):
-                        return child._comment_owner(rest)
+                        return child._comment_owner(_dots_child_key(child, rest))
         raise BoxKeyError(f"{key!r} is not in the frozen list, comments can only be attached to existing items")
 
     def get_comment(self, key: Any = None) -> dict | None:
@@ -223,6 +224,11 @@ def _get_dot_paths(bx, current=""):
                 yield from handle_dicts(value, f"{paths}[{i}]")
 
     yield from handle_dicts(bx, current)
+
+
+def _dots_child_key(child, key):
+    """The rest of a box_dots path that goes on in ``child``, digits match the int key of a Box, see __dots_int_key"""
+    return child._Box__dots_int_key(key) if isinstance(child, Box) else key
 
 
 def _dotted_list_keys(items):
@@ -594,7 +600,8 @@ class Box(dict):
         keys = set()
         for key, value in self.items():
             added = False
-            if isinstance(key, str):
+            # An int key can be a path segment too, see __dots_int_key. bool is an int, but "True" isn't digits
+            if isinstance(key, (str, int)) and not isinstance(key, bool):
                 if isinstance(value, Box):
                     for sub_key in value.keys(dotted=True):
                         keys.add(f"{key}.{sub_key}")
@@ -764,10 +771,13 @@ class Box(dict):
                         if children.startswith("[")
                         else self._box_config["box_class"](**self.__box_config(extra_namespace=first_item))
                     )
+                    self.__register_safe_key(first_item)
                     super().__setitem__(first_item, container)
                     self[first_item].__setitem__(children, value)
             else:
-                super().__setitem__(self.__stored_key(item), value)
+                stored_key = self.__stored_key(item)
+                self.__register_safe_key(stored_key)
+                super().__setitem__(stored_key, value)
         elif isinstance(value, Box) and not self.__process_dotted_key(item):
             # Lookups stay ephemeral, but a later assignment on this child
             # should create the missing parent keys (see _flush_pending_parent).
@@ -795,6 +805,12 @@ class Box(dict):
             except ValueError as err:
                 raise BoxValueError(f"Cannot convert {value} to {recast}") from _exception_cause(err)
         return value
+
+    def __register_safe_key(self, key):
+        if self._box_config["conversion_box"]:
+            if self._box_config["box_duplicates"] != "ignore":
+                self._conversion_checks(key)
+            self._box_config["__safe_keys"][self._safe_attr(key)] = key
 
     def __convert_and_store(self, item, value):
         self._flush_pending_parent()
@@ -825,7 +841,7 @@ class Box(dict):
                 # Merge the new dict into the existing Box by setting each key-value pair
                 # This ensures proper conversion of nested structures
                 for k, v in value.items():
-                    self[item].__setitem__(k, v)
+                    self.__set_in_child(self[item], k, v)
                 return
             # We always re-create even if it was already a Box object to pass down configurations correctly
             value = self._box_config["box_class"](value, **self.__box_config(extra_namespace=item))
@@ -846,7 +862,17 @@ class Box(dict):
                 # A frozen BoxList is never changed, so an unfrozen Box gets its own copy of it
                 value = box.BoxList(value, **self.__box_config(extra_namespace=item))
             else:
-                value.box_options.update(self.__box_config(extra_namespace=item))
+                config = self.__box_config(extra_namespace=item)
+                if any(
+                    k in value.box_options and value.box_options[k] != v
+                    for k, v in config.items()
+                    if k != "box_namespace"
+                ):
+                    # The list was built with other options, for example by another Box. Changing them
+                    # in place would change that Box too, so this Box gets its own copy instead
+                    value = box.BoxList(value, **config)
+                else:
+                    value.box_options.update(config)
         elif self._box_config["modify_tuples_box"] and isinstance(value, tuple):
             value = _recursive_tuples(value, recreate_tuples=True, **self.__box_config(extra_namespace=item))
         super().__setitem__(item, value)
@@ -1034,6 +1060,7 @@ class Box(dict):
                     return self.__set_in_child(child, children, value)
             elif self._box_config["default_box"]:
                 self._flush_pending_parent()
+                self.__register_safe_key(first_item)
                 if children.startswith("["):
                     super().__setitem__(first_item, box.BoxList(**self.__box_config(extra_namespace=first_item)))
                 else:
@@ -1076,9 +1103,11 @@ class Box(dict):
         if key in self._protected_keys:
             raise BoxKeyError(f'Key name "{key}" is protected')
 
-        safe_key = self._safe_lookup(key)
-        if safe_key in self._box_config["__safe_keys"]:
-            key = self._box_config["__safe_keys"][safe_key]
+        # Match attribute reads: a literal key takes precedence over a converted name.
+        if not dict.__contains__(self, key):
+            safe_key = self._safe_lookup(key)
+            if safe_key in self._box_config["__safe_keys"]:
+                key = self._box_config["__safe_keys"][safe_key]
 
         # if user has customized property setter, fall back to default implementation
         if _get_property_func(self, key)[1] is not None:
@@ -1153,13 +1182,11 @@ class Box(dict):
         if args:
             if len(args) != 1:
                 raise BoxError('pop() takes only one optional argument "default"')
-            try:
-                item = self.__getitem__(key, _ignore_default=True)
-            except (KeyError, IndexError):
+            if key not in self:
                 return args[0]
-            else:
-                del self[key]
-                return item
+            item = self.__getitem__(key, _ignore_default=True)
+            del self[key]
+            return item
         try:
             item = self[key]
         except KeyError:
@@ -1239,6 +1266,9 @@ class Box(dict):
     def _update_store(self, key, value):
         self.__setitem__(key, value)
 
+    def _after_merge_update_item(self, key):
+        """Called after an individual merge_update entry has succeeded."""
+
     def merge_update(self, *args, **kwargs):
         """
         Recursively update the Box, merging nested dictionaries instead of
@@ -1307,7 +1337,7 @@ class Box(dict):
                     # Box objects must be created in case they are already
                     # in the `converted` box_config set
                     v = self._box_config["box_class"](v, **self.__box_config(extra_namespace=k))
-                    if k in self and isinstance(self[k], dict):
+                    if k in self and isinstance(self[k], Box):
                         self[k].merge_update(v, box_merge_lists=merge_type, _force_unfrozen=force_unfrozen)
                         return
                 if isinstance(v, list) and not intact_type:
@@ -1332,12 +1362,15 @@ class Box(dict):
                 if hasattr(single_arg, "keys"):
                     for k in single_arg.keys():  # by keys(), as dict.update does; see update()
                         convert_and_set(k, single_arg[k])
+                        self._after_merge_update_item(k)
                 else:
                     for k, v in single_arg:
                         convert_and_set(k, v)
+                        self._after_merge_update_item(k)
 
             for key in kwargs:
                 convert_and_set(key, kwargs[key])
+                self._after_merge_update_item(key)
 
         finally:
             if force_unfrozen:
@@ -1377,14 +1410,14 @@ class Box(dict):
             attr = "_".join([str(x) for x in attr])
 
         attr = attr.decode("utf-8", "ignore") if isinstance(attr, bytes) else str(attr)
-        if self.__box_config()["camel_killer_box"]:
+        if self._box_config["camel_killer_box"]:
             attr = _camel_killer(attr)
 
         if attr.isidentifier() and not iskeyword(attr):
             return attr
 
         if sum(1 for character in attr if character.isidentifier() and not iskeyword(character)) == 0:
-            attr = f"{self.__box_config()['box_safe_prefix']}{attr}"
+            attr = f"{self._box_config['box_safe_prefix']}{attr}"
             if attr.isidentifier() and not iskeyword(attr):
                 return attr
 
@@ -1407,10 +1440,10 @@ class Box(dict):
         except (ValueError, IndexError):
             pass
         else:
-            out = f"{self.__box_config()['box_safe_prefix']}{out}"
+            out = f"{self._box_config['box_safe_prefix']}{out}"
 
         if iskeyword(out):
-            out = f"{self.__box_config()['box_safe_prefix']}{out}"
+            out = f"{self._box_config['box_safe_prefix']}{out}"
 
         return out
 
