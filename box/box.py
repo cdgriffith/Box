@@ -1307,7 +1307,7 @@ class Box(dict):
                     # Box objects must be created in case they are already
                     # in the `converted` box_config set
                     v = self._box_config["box_class"](v, **self.__box_config(extra_namespace=k))
-                    if k in self and isinstance(self[k], dict):
+                    if k in self and isinstance(self[k], Box):
                         self[k].merge_update(v, box_merge_lists=merge_type, _force_unfrozen=force_unfrozen)
                         return
                 if isinstance(v, list) and not intact_type:
