@@ -49,7 +49,7 @@ def test_imul_does_not_rescan_copied_comments():
 
     values = BoxList(["a", "b"])
     values.set_comment(1, "second")
-    store = CountingStore(values._comment_store())
+    store = CountingStore(values._comment_store())  # ty: ignore[missing-attribute]
     values.__dict__["_box_comments"] = store
     values *= 8
     assert store.visited <= 8

@@ -375,8 +375,7 @@ class BoxList(list):
             comments = list(store.items()) if out is self else store.items()
             for repeat in range(first, count):
                 for index, comment in comments:
-                    if index < length:
-                        target[index + repeat * length] = copy.deepcopy(comment)
+                    target[index + repeat * length] = copy.deepcopy(comment)
 
     def _comment_owner(self, key):
         """(container, index) that holds the comment for `key`, following box_dots paths."""
