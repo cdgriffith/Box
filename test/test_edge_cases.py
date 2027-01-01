@@ -9,6 +9,7 @@ import copy
 import json
 import math
 import pickle
+import re
 import warnings
 
 import pytest
@@ -722,6 +723,14 @@ class TestConverters:
         assert Box.from_toml(filename=path).to_dict() == data
         with pytest.raises(TypeError):
             Box(a=None).to_toml()
+
+    @pytest.mark.parametrize(
+        ("data", "path"),
+        [({"n": None}, "n"), ({"t": {"x": None}}, "t.x"), ({"l": [1, None]}, "l[1]")],
+    )
+    def test_to_toml_none_names_the_key(self, data, path):
+        with pytest.raises(TypeError, match=re.escape(path)):
+            Box(data).to_toml()
 
     def test_msgpack_roundtrip_including_bytes_and_boxlist(self, tmp_path):
         data = {"b": b"\x00\x01", "u": "ключ", "n": None, "f": 1.5, "l": [{"a": [1, {"b": True}]}], "e": {}}

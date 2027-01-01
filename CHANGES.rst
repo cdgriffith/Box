@@ -1,9 +1,13 @@
 Changelog
 
-Unreleased
-----------
+Version 8.4.0
+-------------
 
-* Fixing BoxList.to_csv() rejecting csv writer options such as delimiter and quoting, while BoxList.from_csv() accepts the matching reader options and the internal converter already forwarded them. They are now passed through to csv.DictWriter, so for example rows.to_csv(delimiter=";") round-trips with BoxList.from_csv(text, delimiter=";")
+* Fixing to_toml(filename=...) overwriting an existing file before failing on a None value. The data is now checked before the file is opened (thanks to Turkish)
+
+Behavior changes
+
+* Fixing to_toml() silently losing None values when the toml package is the writer, as with python-box[all] and python-box[toml]: Box(a=1, n=None).to_toml() now raises TypeError naming the key, the same as with tomli-w, previously it gave "a = 1" without n. A None inside a list was written as the string "None" and now raises too (thanks to Turkish)
 
 Version 8.3.0
 -------------
