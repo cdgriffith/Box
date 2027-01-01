@@ -348,7 +348,7 @@ def _from_toml(
         _exists(filename)
         with open(filename, "rb") as f:
             data = toml_read_library.load(f)
-    elif toml_string:
+    elif toml_string is not None:
         data = toml_read_library.loads(toml_string)
     else:
         raise BoxError("from_toml requires a string or filename")
@@ -396,7 +396,7 @@ def _from_toon(
         _exists(filename)
         with open(filename, "r", encoding=encoding, errors=errors) as f:
             data = toon_decode(f.read(), **kwargs)
-    elif toon_string:
+    elif toon_string is not None:
         data = toon_decode(toon_string, **kwargs)
     else:
         raise BoxError("from_toon requires a string or filename")
