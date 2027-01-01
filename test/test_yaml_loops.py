@@ -1,12 +1,19 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 import sys
+from types import FunctionType
 
 import pytest
 
 from box import Box, BoxList, ConfigBox, DDBox
 from box.exceptions import BoxTypeError
 from box.recursion import limit_recursion
+
+# Box only ships pure Python to PyPy, where compiled code can't pass on a RecursionError and ends the process
+needs_recursion_error = pytest.mark.skipif(
+    sys.implementation.name == "pypy" and not isinstance(Box.to_dict, FunctionType),
+    reason="PyPy crashes on a RecursionError in compiled code",
+)
 
 
 @pytest.fixture(params=["ruamel", "pyyaml"])
@@ -25,12 +32,14 @@ def test_aliases_to_their_own_container_load(yaml_library):
     assert box.a == 1 and box.b.a == 1
 
 
+@needs_recursion_error
 @pytest.mark.parametrize("text", ["&x [&y [*x, *y]]", "&x [{a: *x}]", "&x [{b: {c: *x}}]"])
 def test_longer_loops_raise_instead_of_crashing(yaml_library, text):
     with pytest.raises(RecursionError):
         BoxList.from_yaml(text)
 
 
+@needs_recursion_error
 def test_a_list_in_itself_in_a_frozen_box_raises():
     loop: list = [1]
     loop.append(loop)
