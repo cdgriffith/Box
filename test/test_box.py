@@ -99,6 +99,18 @@ class TestBox:
         assert Box()._safe_attr((5, 6, 7)) == "x5_6_7"
         assert Box()._safe_attr(356) == "x356"
 
+    def test_safe_attrs_without_copying_config(self):
+        class Config(dict):
+            def copy(self):
+                pytest.fail("Converting a key should not copy the Box configuration")
+
+        bx = Box(box_safe_prefix="key_")
+        bx._box_config = Config(bx._box_config)
+        assert bx._safe_attr("remote-id") == "remote_id"
+        assert bx._safe_attr(42) == "key_42"
+        assert bx._safe_attr("3-D") == "key_3_D"
+        assert bx._safe_attr("class") == "key_class"
+
     def test_camel_killer(self):
         assert _camel_killer("CamelCase") == "camel_case"
         assert _camel_killer("Terrible321KeyA") == "terrible321_key_a"
