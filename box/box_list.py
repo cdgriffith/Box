@@ -371,12 +371,13 @@ class BoxList(list):
     def _comment_repeat(self, out, count, length, first=0):
         """Copy the comments of the first `length` items to repetitions `first`..`count` of them in `out`."""
         store = self.__dict__.get("_box_comments")
-        if store:
+        if store and count > first:
             target = out._comment_store()
-            for repeat in range(first, max(count, 0)):
-                for index, comment in list(store.items()):
-                    if index < length:
-                        target[index + repeat * length] = copy.deepcopy(comment)
+            # For *= the target grows as we copy, so snapshot the original comments once.
+            comments = list(store.items()) if out is self else store.items()
+            for repeat in range(first, count):
+                for index, comment in comments:
+                    target[index + repeat * length] = copy.deepcopy(comment)
 
     def _comment_owner(self, key):
         """(container, index) that holds the comment for `key`, following box_dots paths."""
