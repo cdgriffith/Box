@@ -287,6 +287,39 @@ class TestBoxDots:
         with pytest.raises(BoxError):
             Box({"a": 1}).keys(dotted=True)
 
+    def test_keys_dotted_include_int_keys(self):
+        data = {
+            "ports": {80: {"name": "http"}, 443: "https", -1: "none"},
+            "l": [{5: "x"}, {6: {}}],
+            1: {"a": 2},
+            7: "top",
+        }
+        for frozen in (False, True):
+            bx = Box(data, box_dots=True, frozen_box=frozen)
+            items = bx.items(dotted=True)
+            assert dict(items) == {
+                "ports.80.name": "http",
+                "ports.443": "https",
+                "ports.-1": "none",
+                "l[0].5": "x",
+                "l[1].6": {},
+                "1.a": 2,
+                7: "top",
+            }
+            assert [key for key, _ in items] == bx.keys(dotted=True)
+            for key, value in items:
+                assert key in bx, key
+                assert bx[key] == value
+
+    def test_keys_dotted_int_and_str_key_of_the_same_value(self):
+        # The str key wins on lookup (#123), so the path is listed once and with its value
+        bx = Box({"a": {2: "int", "2": "str"}}, box_dots=True)
+        assert bx.items(dotted=True) == [("a.2", "str")]
+
+    def test_keys_dotted_leave_out_keys_no_path_reaches(self):
+        bx = Box({"a": {None: 1, True: 2, (1, 2): 3, 1.5: 4, "b": 5}}, box_dots=True)
+        assert bx.items(dotted=True) == [("a.b", 5)]
+
     def test_keys_dotted_go_through_frozen_lists(self):
         data = {"a": {"b": 1, "c": [1, {"d": 2}, [3, {"f": 4}], []]}, "e": [], "g": (5, {"h": 6})}
         thawed = Box(data, box_dots=True)
