@@ -1,11 +1,12 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
+import gc
 import sys
 from types import FunctionType
 
 import pytest
 
-from box import Box, BoxList, ConfigBox, DDBox
+from box import Box, BoxList, ConfigBox, DDBox, StrictBox
 from box.exceptions import BoxTypeError
 from box.recursion import limit_recursion
 
@@ -135,3 +136,71 @@ def test_long_paths():
         for path, value in ((f"a.b.{long}", 1), (f"rows[0][0].{long}", 2)):
             assert bx[path] == bx.get(path) == value and path in bx and f"{path}x" not in bx
             assert bx.get(f"{path}x", 3) == 3
+
+
+def _looped_list():
+    items: list = [1]
+    items.append(items)
+    return items
+
+
+def _deep_box(**options):
+    bx = node = Box(box_namespace=False, **options)
+    for _ in range(20_000):
+        node["a"] = {}
+        node = node["a"]
+    return bx
+
+
+def _looped_intact_box():
+    bx = Box(x=1, box_intact_types=(dict,))
+    bx.d = bx
+    return bx
+
+
+@needs_recursion_error
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: Box({"a": _looped_list()}, box_dots=True).keys(dotted=True),
+        lambda: Box({"a": _looped_list()}, box_dots=True).items(dotted=True),
+        lambda: Box(a=_looped_list()).merge_update(Box(a=_looped_list()), box_merge_lists="merge"),
+        lambda: _deep_box() - _deep_box(),
+        lambda: _looped_intact_box() - _looped_intact_box(),
+        lambda: _deep_box(box_dots=True).keys(dotted=True),
+        lambda: setattr(StrictBox({"a": _looped_list()}, box_dots=True), "a" + "[1]" * 50_000 + "[0]", 2),
+        lambda: hash(Box(_looped_intact_box(), frozen_box=True, box_intact_types=(dict,))),
+    ],
+)
+def test_methods_raise_instead_of_crashing(call):
+    with pytest.raises(RecursionError):
+        call()
+
+
+@pytest.mark.parametrize("length", [10, 2000])
+def test_subclasses_get_long_paths_like_short_ones(length):
+    class Plain(Box):
+        def __getitem__(self, item):  # ty: ignore[incompatible-method-override]
+            return super().__getitem__(item)
+
+    class Keywords(Box):
+        def __getitem__(self, item, **kwargs):  # ty: ignore[incompatible-method-override]
+            return super().__getitem__(item, **kwargs)
+
+    key = "k" * length
+    for cls in (Plain, Keywords):
+        bx = cls({"a": {key: 1}, "rows": [{key: 2}]}, box_dots=True)
+        assert bx[f"a.{key}"] == 1 and bx[f"rows[0].{key}"] == 2
+    assert bx.get(f"a.{key}") == 1 and f"rows[0].{key}" in bx
+
+
+@pytest.mark.skipif(sys.implementation.name == "pypy", reason="needs reference counting")
+def test_lists_in_a_frozen_box_are_freed_at_once():
+    gc.collect()
+    gc.disable()
+    try:
+        for _ in range(10):
+            Box(a=[1, [2]], frozen_box=True)
+        assert gc.collect() == 0
+    finally:
+        gc.enable()
