@@ -93,6 +93,17 @@ class TestBox:
         del bx["a b"]
         assert bx.a_b == 2
 
+    def test_attribute_assignment_prefers_exact_key_over_conversion_alias(self):
+        bx = Box({"user_id": 1, "user-id": 20})
+        bx.user_id += 1
+        assert bx.user_id == 2
+        assert bx["user-id"] == 20
+
+    def test_attribute_assignment_uses_alias_without_exact_key(self):
+        bx = Box({"user-id": 1})
+        bx.user_id += 1
+        assert bx.to_dict() == {"user-id": 2}
+
     def test_safe_attrs(self):
         assert Box()._safe_attr("BAD!KEY!1") == "BAD_KEY_1"
         assert Box(camel_killer_box=True)._safe_attr("BAD!KEY!2") == "bad_key_2"

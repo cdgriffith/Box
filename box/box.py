@@ -1076,9 +1076,11 @@ class Box(dict):
         if key in self._protected_keys:
             raise BoxKeyError(f'Key name "{key}" is protected')
 
-        safe_key = self._safe_attr(key)
-        if safe_key in self._box_config["__safe_keys"]:
-            key = self._box_config["__safe_keys"][safe_key]
+        # Match attribute reads: a literal key takes precedence over a converted name.
+        if not dict.__contains__(self, key):
+            safe_key = self._safe_attr(key)
+            if safe_key in self._box_config["__safe_keys"]:
+                key = self._box_config["__safe_keys"][safe_key]
 
         # if user has customized property setter, fall back to default implementation
         if _get_property_func(self, key)[1] is not None:
