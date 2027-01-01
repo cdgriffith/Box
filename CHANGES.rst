@@ -14,9 +14,11 @@ Version 8.4.0
 * Fixing keys created by default_box (with default_box_create_on_get, or as the parent of a box_dots assignment) not being found as attributes and skipping the box_duplicates check: after box["my-key.x"] = 1, box.my_key was an empty Box (thanks to deadmigisnow)
 * Fixing reading a slice of a BoxList with item comments evaluating index objects twice, which could put comments on the wrong items (thanks to leofratu)
 * Fixing BoxList.to_toml() raising AttributeError instead of BoxError when neither tomli-w nor toml is installed (thanks to cosmoh8sgrass)
+* Fixing BoxList.to_list() leaving Boxes and BoxLists inside tuples, which made BoxList.to_yaml() raise RepresenterError: BoxList([(Box(a=1),)]).to_yaml() now works (thanks to basil-k-aji-dev)
 
 Behavior changes
 
+* Fixing BoxList.to_list() returning the Boxes inside a tuple unconverted: the tuples are now converted the same way Box.to_dict() does it, so a namedtuple in a BoxList becomes a plain tuple in to_list() (thanks to basil-k-aji-dev)
 * Fixing #423 to_yaml writing tuples, so also the lists of a frozen Box, with a "!!python/tuple" tag that from_yaml could not read when PyYAML is the YAML library. They are now plain sequences as with ruamel.yaml: yaml.load(Box(a=(1,)).to_yaml(), Loader=yaml.FullLoader) now gives {"a": [1]}, previously {"a": (1,)}. Tuples used as keys or held inside other Python objects keep the tag (thanks to Harsh Narain)
 * Fixing to_toml() silently losing None values when the toml package is the writer, as with python-box[all] and python-box[toml]: Box(a=1, n=None).to_toml() now raises TypeError naming the key, the same as with tomli-w, previously it gave "a = 1" without n. A None inside a list was written as the string "None" and now raises too (thanks to Turkish)
 * Fixing attribute assignment changing another key than attribute access reads: with Box({"user_id": 1, "user-id": 20}), box.user_id = 5 now sets "user_id", previously it changed "user-id" (thanks to 404rez)

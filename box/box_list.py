@@ -17,7 +17,7 @@ import box
 from box import comments as _comments
 
 # The private helpers are left out of the shipped .pyi stubs, which type checkers read instead of this source
-from box.box import _dots_child_key, _dotted_list_keys  # ty: ignore[missing-module-member]
+from box.box import _dots_child_key, _dotted_list_keys, _to_native_tuple  # ty: ignore[missing-module-member]
 from box.converters import (
     BOX_PARAMETERS,
     _encode_text,
@@ -504,6 +504,8 @@ class BoxList(list):
                 new_list.append(x.to_dict())
             elif isinstance(x, BoxList):
                 new_list.append(x.to_list())
+            elif isinstance(x, tuple):
+                new_list.append(_to_native_tuple(x))
             else:
                 new_list.append(x)
         return new_list
