@@ -90,6 +90,23 @@ Code contributions:
 - Turkish (TurkishTM)
 - Dipak Chaudhari (dchaudhari7177)
 - Saiyam Verma (Vermasaiyam)
+- Karim Masmoudi (Kernel-Hunter)
+- Daniil Pak (DaniilPak)
+- tm-droid
+- leofratu
+- juno-kyojin
+- Ishaan Harish (Ishaan3H)
+- Leon Saier (N1d1as)
+- cosmoh8sgrass
+- ZhenyangZent
+- Harsh Narain (hersh11)
+- baimo (baimocn)
+- lkjsxc
+- mzmzgithub
+- Zaid Abu Baker (42potatohead)
+- deadmigisnow
+- 404rez
+- joy670
 - Abdullah Zia (abdullahtools90-hub)
 
 Suggestions and bug reporting:

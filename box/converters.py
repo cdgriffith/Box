@@ -6,10 +6,10 @@ from __future__ import annotations
 import csv
 import json
 import tomllib
-from io import StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 from os import PathLike
 from pathlib import Path
-from typing import IO, Any, cast
+from typing import Any, cast
 
 from box.exceptions import BoxError
 
@@ -19,6 +19,7 @@ msgpack_available = True
 
 try:
     from ruamel.yaml import YAML, version_info
+    from ruamel.yaml.comments import CommentedSet
 except ImportError:  # pragma: no cover (depends on installed packages)
     ruamel_available = False
 else:
@@ -29,6 +30,8 @@ try:
     import yaml
 except ImportError:  # pragma: no cover (depends on installed packages)
     pyyaml_available = False
+
+_MUTABLE_SETS: tuple[type, ...] = (set, CommentedSet) if ruamel_available else (set,)
 
 MISSING_PARSER_ERROR = "No YAML Parser available, please install ruamel.yaml>=0.17 or PyYAML"
 
@@ -89,6 +92,83 @@ except ImportError:
 
 yaml_available = pyyaml_available or ruamel_available
 
+
+def _frozen_value(value, intact_types=None):
+    """The form a frozen Box stores: sets and bytearrays, also inside tuples, become frozenset and bytes"""
+    if intact_types and isinstance(value, intact_types):
+        return value
+    if isinstance(value, _MUTABLE_SETS):
+        return frozenset(value)
+    if isinstance(value, bytearray):
+        return bytes(value)
+    if isinstance(value, tuple):
+        items = [_frozen_value(item, intact_types) for item in value]
+        if any(new is not old for new, old in zip(items, value)):
+            if type(value) is tuple:
+                return tuple(items)
+            if hasattr(value, "_make"):
+                return value._make(items)
+    return value
+
+
+def _represent_frozensets_as_sets(representer):
+    """Write a frozenset, as a frozen Box stores its sets, the same as a set unless the user registered another way"""
+    representers = representer.yaml_representers
+    if set in representers and frozenset not in representers:
+        representer.yaml_representers = {
+            **representers,
+            frozenset: lambda rep, data: rep.yaml_representers[set](rep, set(data)),
+        }
+
+
+if pyyaml_available:  # pragma: no branch (depends on installed packages)
+    _MAP_TAG = "tag:yaml.org,2002:map"
+    _SEQ_TAG = "tag:yaml.org,2002:seq"
+    _TUPLE_TAG = "tag:yaml.org,2002:python/tuple"
+
+    class _BoxYamlDumper(yaml.Dumper):
+        """
+        PyYAML's default Dumper, writing tuple values as plain sequences as ruamel.yaml does. A frozen Box
+        stores its lists as tuples, and the "!!python/tuple" tag cannot be read back by from_yaml.
+        """
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            _represent_frozensets_as_sets(self)
+
+        def serialize(self, node):
+            _untag_tuple_values(node)
+            super().serialize(node)
+
+    def _untag_tuple_values(root):
+        """
+        Turn the tuple nodes reached through plain mappings and sequences into sequence nodes. Mapping keys
+        (a list cannot be a key) and the contents of any other tagged object keep their tags.
+        """
+        tuples = []
+        kept = set()
+        seen = set()
+        stack = [(root, False)]
+        while stack:
+            node, keep = stack.pop()
+            if (id(node), keep) in seen:
+                continue
+            seen.add((id(node), keep))
+            if keep:
+                kept.add(id(node))
+            elif node.tag == _TUPLE_TAG:
+                tuples.append(node)
+            keep = keep or node.tag not in (_MAP_TAG, _SEQ_TAG, _TUPLE_TAG)
+            if isinstance(node, yaml.MappingNode):
+                for key_node, value_node in node.value:
+                    stack += [(key_node, True), (value_node, keep)]
+            elif isinstance(node, yaml.SequenceNode):
+                stack += [(child, keep) for child in node.value]
+        for node in tuples:
+            if id(node) not in kept:
+                node.tag = _SEQ_TAG
+
+
 BOX_PARAMETERS = (
     "default_box",
     "default_box_attr",
@@ -126,14 +206,28 @@ def _exists(filename: str | PathLike, create: bool = False) -> Path:
     return path
 
 
+def _encode_text(text: str, encoding: str, errors: str, newline: str | None = None) -> bytes:
+    """The bytes a file opened with these options would hold after writing ``text``"""
+    out = BytesIO()
+    stream = TextIOWrapper(out, encoding=encoding, errors=errors, newline=newline)
+    stream.write(text)
+    stream.flush()
+    return out.getvalue()
+
+
+def _write_file(filename: str | PathLike, data: bytes) -> None:
+    """Only takes finished output, as opening the file first would empty it before a conversion that then fails"""
+    _exists(filename, create=True).write_bytes(data)
+
+
 def _to_json(
     obj, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict", **json_kwargs
 ):
     json_kwargs.setdefault("ensure_ascii", False)
     if filename:
-        _exists(filename, create=True)
-        with open(filename, "w", encoding=encoding, errors=errors) as f:
-            json.dump(obj, f, **json_kwargs)
+        with StringIO() as string_stream:
+            json.dump(obj, string_stream, **json_kwargs)
+            _write_file(filename, _encode_text(string_stream.getvalue(), encoding, errors))
     else:
         return json.dumps(obj, **json_kwargs)
 
@@ -199,24 +293,19 @@ def _to_yaml(
             yaml_dumper.representer.sort_base_mapping_type_on_output = sort_keys
         for attr, value in ruamel_attrs.items():
             setattr(yaml_dumper, attr, value)
+        _represent_frozensets_as_sets(yaml_dumper.representer)
         return yaml_dumper.dump(obj, stream=stream, **yaml_kwargs)
 
-    def pyyaml_dump(stream=None):
-        return yaml.dump(
-            obj, stream=stream, default_flow_style=default_flow_style, width=width, sort_keys=sort_keys, **yaml_kwargs
-        )
-
-    if filename:
-        _exists(filename, create=True)
-        with open(filename, "w", encoding=encoding, errors=errors) as f:
-            if ruamel_available:
-                return ruamel_dump(f)
-            return pyyaml_dump(f)
     if ruamel_available:
         with StringIO() as string_stream:
             ruamel_dump(string_stream)
-            return string_stream.getvalue()
-    return pyyaml_dump()
+            text = string_stream.getvalue()
+    else:
+        yaml_kwargs.setdefault("Dumper", _BoxYamlDumper)
+        text = yaml.dump(obj, default_flow_style=default_flow_style, width=width, sort_keys=sort_keys, **yaml_kwargs)
+    if not filename:
+        return text
+    _write_file(filename, _encode_text(text, encoding, errors))
 
 
 def _ruamel_to_builtin(obj):
@@ -326,14 +415,15 @@ def _check_toml_serializable(obj, path: str = "") -> None:
 def _to_toml(obj, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict"):
     _check_toml_serializable(obj)
     if filename:
-        _exists(filename, create=True)
         if toml_write_library.__name__ == "toml":  # type: ignore
             # The toml package writes text, tomli-w writes bytes
-            with open(filename, "w", encoding=encoding, errors=errors) as f:
-                toml_write_library.dump(obj, f)  # type: ignore
+            with StringIO() as string_stream:
+                toml_write_library.dump(obj, string_stream)  # type: ignore
+                _write_file(filename, _encode_text(string_stream.getvalue(), encoding, errors))
         else:
-            with open(filename, "wb") as f:
-                toml_write_library.dump(obj, f)  # type: ignore
+            with BytesIO() as bytes_stream:
+                toml_write_library.dump(obj, bytes_stream)  # type: ignore
+                _write_file(filename, bytes_stream.getvalue())
     else:
         return toml_write_library.dumps(obj)  # type: ignore
 
@@ -348,7 +438,7 @@ def _from_toml(
         _exists(filename)
         with open(filename, "rb") as f:
             data = toml_read_library.load(f)
-    elif toml_string:
+    elif toml_string is not None:
         data = toml_read_library.loads(toml_string)
     else:
         raise BoxError("from_toml requires a string or filename")
@@ -356,12 +446,10 @@ def _from_toml(
 
 
 def _to_msgpack(obj, filename: str | PathLike | None = None, **kwargs):
-    if filename:
-        _exists(filename, create=True)
-        with open(filename, "wb") as f:
-            msgpack.pack(obj, f, **kwargs)  # ty: ignore[missing-union-attribute]
-    else:
-        return msgpack.packb(obj, **kwargs)  # ty: ignore[missing-union-attribute]
+    data = msgpack.packb(obj, **kwargs)  # ty: ignore[missing-union-attribute]
+    if not filename:
+        return data
+    _write_file(filename, data)
 
 
 def _from_msgpack(msgpack_bytes: bytes | None = None, filename: str | PathLike | None = None, **kwargs):
@@ -377,12 +465,10 @@ def _from_msgpack(msgpack_bytes: bytes | None = None, filename: str | PathLike |
 
 
 def _to_toon(obj, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict", **kwargs):
-    if filename:
-        _exists(filename, create=True)
-        with open(filename, "w", encoding=encoding, errors=errors) as f:
-            f.write(toon_encode(obj, **kwargs))
-    else:
-        return toon_encode(obj, **kwargs)
+    text = toon_encode(obj, **kwargs)
+    if not filename:
+        return text
+    _write_file(filename, _encode_text(text, encoding, errors))
 
 
 def _from_toon(
@@ -396,7 +482,7 @@ def _from_toon(
         _exists(filename)
         with open(filename, "r", encoding=encoding, errors=errors) as f:
             data = toon_decode(f.read(), **kwargs)
-    elif toon_string:
+    elif toon_string is not None:
         data = toon_decode(toon_string, **kwargs)
     else:
         raise BoxError("from_toon requires a string or filename")
@@ -423,19 +509,14 @@ def _to_csv(
         if row_columns != columns:
             raise BoxError("BoxList must contain the same dictionary structure for every item to convert to csv")
 
-    out_data: IO[str]
-    if filename:
-        _exists(filename, create=True)
-        out_data = open(filename, "w", encoding=encoding, errors=errors, newline="")
-    else:
-        out_data = StringIO("")
+    out_data = StringIO("")
     writer = csv.DictWriter(out_data, fieldnames=csv_column_names, **kwargs)
     writer.writeheader()
     for data in box_list:
         writer.writerow(data)
     if not filename:
-        return out_data.getvalue()  # type: ignore
-    out_data.close()
+        return out_data.getvalue()
+    _write_file(filename, _encode_text(out_data.getvalue(), encoding, errors, newline=""))
 
 
 def _from_csv(

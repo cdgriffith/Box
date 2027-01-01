@@ -45,6 +45,8 @@ def _existing_destination(target, key):
             return True
         children = key[len(index.group()) :].lstrip(".")
         child = list.__getitem__(target, pos)
+        if isinstance(child, Box):
+            children = child._Box__dots_int_key(children)
         if target.box_options.get("default_box"):
             expected = BoxList if children.startswith("[") else Box
             if not isinstance(child, expected):
@@ -93,7 +95,7 @@ class StrictBox(Box):
 
         config = self._box_config
         if config["__created"] and not config["frozen_box"] and key not in self._protected_keys:
-            resolved = config["__safe_keys"].get(self._safe_attr(key), key)
+            resolved = config["__safe_keys"].get(self._safe_lookup(key), key)
             if _get_property_func(self, resolved)[1] is None:
                 if not _existing_destination(self, resolved):
                     raise BoxKeyError(

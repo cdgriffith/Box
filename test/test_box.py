@@ -93,11 +93,34 @@ class TestBox:
         del bx["a b"]
         assert bx.a_b == 2
 
+    def test_attribute_assignment_prefers_exact_key_over_conversion_alias(self):
+        bx = Box({"user_id": 1, "user-id": 20})
+        bx.user_id += 1
+        assert bx.user_id == 2
+        assert bx["user-id"] == 20
+
+    def test_attribute_assignment_uses_alias_without_exact_key(self):
+        bx = Box({"user-id": 1})
+        bx.user_id += 1
+        assert bx.to_dict() == {"user-id": 2}
+
     def test_safe_attrs(self):
         assert Box()._safe_attr("BAD!KEY!1") == "BAD_KEY_1"
         assert Box(camel_killer_box=True)._safe_attr("BAD!KEY!2") == "bad_key_2"
         assert Box()._safe_attr((5, 6, 7)) == "x5_6_7"
         assert Box()._safe_attr(356) == "x356"
+
+    def test_safe_attrs_without_copying_config(self):
+        class Config(dict):
+            def copy(self):
+                pytest.fail("Converting a key should not copy the Box configuration")
+
+        bx = Box(box_safe_prefix="key_")
+        bx._box_config = Config(bx._box_config)
+        assert bx._safe_attr("remote-id") == "remote_id"
+        assert bx._safe_attr(42) == "key_42"
+        assert bx._safe_attr("3-D") == "key_3_D"
+        assert bx._safe_attr("class") == "key_class"
 
     def test_camel_killer(self):
         assert _camel_killer("CamelCase") == "camel_case"
@@ -1970,6 +1993,17 @@ def test_pop_explicit_default_dotted_list_path(path):
     default = object()
     assert value.pop(path, default) is default
     assert value.to_dict() == {"items": [{}, [{}]]}
+
+
+@pytest.mark.parametrize("value", ["text", b"text", (1, 2), 5, None])
+@pytest.mark.parametrize("path", ["key.missing", "key[0]", "key[0].missing", "rows[0].missing"])
+def test_pop_explicit_default_dotted_path_past_a_plain_value(path, value):
+    data = {"key": value, "rows": [value]}
+    box = Box(data, box_dots=True)
+    default = object()
+    assert box.get(path, default) is default
+    assert box.pop(path, default) is default
+    assert box.to_dict() == data
 
 
 class _InternalBox(Box):

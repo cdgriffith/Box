@@ -17,15 +17,17 @@ import box
 from box import comments as _comments
 
 # The private helpers are left out of the shipped .pyi stubs, which type checkers read instead of this source
-from box.box import _dotted_list_keys  # ty: ignore[missing-module-member]
+from box.box import _dots_child_key, _dotted_list_keys  # ty: ignore[missing-module-member]
 from box.converters import (
     BOX_PARAMETERS,
+    _encode_text,
     _from_csv,
     _from_json,
     _from_msgpack,
     _from_toml,
     _from_toon,
     _from_yaml_with_comments,
+    _frozen_value,
     _to_csv,
     _to_json,
     _to_msgpack,
@@ -33,6 +35,7 @@ from box.converters import (
     _to_toon,
     msgpack_available,
     toml_read_library,
+    toml_write_library,
     toon_available,
     yaml_available,
 )
@@ -93,7 +96,7 @@ class BoxList(list):
             value = super().__getitem__(int(list_pos.groups()[0]))
             if len(list_pos.group()) == len(item):
                 return value
-            children = item[len(list_pos.group()) :].lstrip(".")
+            children = _dots_child_key(value, item[len(list_pos.group()) :].lstrip("."))
             if _ignore_default and isinstance(value, (box.Box, BoxList)):
                 return value.__getitem__(children, _ignore_default=True)
             return value[children]
@@ -106,6 +109,8 @@ class BoxList(list):
                     raise BoxTypeError(f"Cannot numpy-style indexing on {type(result).__name__}.")
             return result
         if isinstance(item, slice):
+            if self.__dict__.get("_box_comments"):
+                item = _normalize_slice(item)
             # A slice shares its items with the list, as a list slice does, so build the
             # result without _convert, which would copy every dict and list it is given.
             # list.extend would call BoxList.extend when compiled with Cython on PyPy.
@@ -127,7 +132,7 @@ class BoxList(list):
             if len(list_pos.group()) == len(key):
                 return self.__delitem__(pos)
             if hasattr(self[pos], "__delitem__"):
-                return self[pos].__delitem__(key[len(list_pos.group()) :].lstrip("."))
+                return self[pos].__delitem__(_dots_child_key(self[pos], key[len(list_pos.group()) :].lstrip(".")))
         if isinstance(key, slice) and self.__dict__.get("_box_comments"):
             key = _normalize_slice(key)
         elif not isinstance(key, slice) and hasattr(type(key), "__index__"):
@@ -160,7 +165,8 @@ class BoxList(list):
                         super().__setitem__(pos, box.BoxList(**self.box_options))
                 elif not isinstance(current, box.Box):
                     super().__setitem__(pos, self.box_options.get("box_class")(**self.box_options))  # ty: ignore[not-callable]
-            return super().__getitem__(pos).__setitem__(children, value)
+            child = super().__getitem__(pos)
+            return child.__setitem__(_dots_child_key(child, children), value)
         if isinstance(key, slice):
             if self.__dict__.get("_box_comments"):
                 key = _normalize_slice(key)
@@ -223,6 +229,8 @@ class BoxList(list):
         return False
 
     def _convert(self, p_object):
+        if self.box_options.get("frozen_box"):
+            p_object = _frozen_value(p_object, self.box_options.get("box_intact_types"))
         if isinstance(p_object, dict) and not self._is_intact_type(p_object):
             p_object = self.box_options["box_class"](p_object, **self.box_options)
         elif isinstance(p_object, box.Box):
@@ -235,12 +243,6 @@ class BoxList(list):
             )
         elif isinstance(p_object, BoxList):
             p_object.box_options.update(self.box_options)
-        if (
-            self.box_options.get("frozen_box")
-            and isinstance(p_object, (set, bytearray))
-            and not self._is_intact_type(p_object)
-        ):
-            p_object = frozenset(p_object) if isinstance(p_object, set) else bytes(p_object)
         return p_object
 
     def append(self, p_object):
@@ -375,12 +377,13 @@ class BoxList(list):
     def _comment_repeat(self, out, count, length, first=0):
         """Copy the comments of the first `length` items to repetitions `first`..`count` of them in `out`."""
         store = self.__dict__.get("_box_comments")
-        if store:
+        if store and count > first:
             target = out._comment_store()
-            for repeat in range(first, max(count, 0)):
-                for index, comment in list(store.items()):
-                    if index < length:
-                        target[index + repeat * length] = copy.deepcopy(comment)
+            # For *= the target grows as we copy, so snapshot the original comments once.
+            comments = list(store.items()) if out is self else store.items()
+            for repeat in range(first, count):
+                for index, comment in comments:
+                    target[index + repeat * length] = copy.deepcopy(comment)
 
     def _comment_owner(self, key):
         """(container, index) that holds the comment for `key`, following box_dots paths."""
@@ -401,7 +404,7 @@ class BoxList(list):
                         return self, index
                     child = list.__getitem__(self, index)
                     if hasattr(child, "_comment_owner"):
-                        return child._comment_owner(rest)
+                        return child._comment_owner(_dots_child_key(child, rest))
         raise BoxKeyError(f"{key!r} is not in the BoxList, comments can only be attached to existing items")
 
     def _comment_copy_to(self, other, offset=0, document=True):
@@ -527,8 +530,9 @@ class BoxList(list):
             lines = [_to_json(item, filename=None, encoding=encoding, errors=errors, **json_kwargs) for item in self]
             text = "\n".join(lines)
             if filename:
-                with open(filename, "w", encoding=encoding, errors=errors) as f:
-                    f.write(text)
+                data = _encode_text(text, encoding, errors)
+                with open(filename, "wb") as f:
+                    f.write(data)
             else:
                 return text
         else:
@@ -663,7 +667,7 @@ class BoxList(list):
         ):
             raise BoxError('yaml is unavailable on this system, please install the "ruamel.yaml" or "PyYAML" package')
 
-    if toml_read_library is not None:
+    if toml_write_library is not None:
 
         def to_toml(
             self,
@@ -727,6 +731,10 @@ class BoxList(list):
             data = _from_toml(toml_string=toml_string, filename=filename, encoding=encoding, errors=errors)
             if key_name not in data:
                 raise BoxError(f"{key_name} was not found.")
+            if not isinstance(data[key_name], list):
+                raise BoxError(
+                    f"toml data at {key_name!r} not returned as a list but rather a {type(data[key_name]).__name__}"
+                )
             return cls(data[key_name], **box_args)
 
     else:
@@ -853,8 +861,8 @@ class BoxList(list):
         ):
             raise BoxError('toon is unavailable on this system, please install the "toon_format" package')
 
-    def to_csv(self, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict"):
-        return _to_csv(self, filename=filename, encoding=encoding, errors=errors)
+    def to_csv(self, filename: str | PathLike | None = None, encoding: str = "utf-8", errors: str = "strict", **kwargs):
+        return _to_csv(self, filename=filename, encoding=encoding, errors=errors, **kwargs)
 
     @classmethod
     def from_csv(
