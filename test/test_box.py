@@ -1774,6 +1774,12 @@ a.b: c
         out2 = BoxList.from_yaml("---")
         assert out2 == BoxList()
 
+        assert Box.from_yaml("") == Box()
+        assert BoxList.from_yaml("") == BoxList()
+
+        with pytest.raises(BoxError, match="requires a string or filename"):
+            Box.from_yaml()
+
     def test_setdefault_simple(self):
         box = Box({"a": 1})
         box.setdefault("b", 2)
