@@ -37,6 +37,7 @@ from box.converters import (
     yaml_available,
 )
 from box.exceptions import BoxError, BoxKeyError, BoxTypeError
+from box.recursion import limit_recursion
 
 _list_pos_re = re.compile(r"\[(\d+)\]")
 _comment_index_re = re.compile(r"\[(-?\d+)\]")  # the comment API also takes negative indexes
@@ -66,6 +67,7 @@ class BoxList(list):
         obj.box_org_ref = None
         return obj
 
+    @limit_recursion
     def __init__(self, iterable: Iterable | None = None, box_class: type[box.Box] = box.Box, **box_options):
         values: Iterable = () if iterable is None else iterable
         if self:
@@ -481,11 +483,14 @@ class BoxList(list):
 
     def __hash__(self) -> int:  # type: ignore[override]
         if self.box_options.get("frozen_box"):
+            if any(item is self for item in self):
+                raise BoxTypeError("unhashable BoxList: it contains itself")
             hashing = 98765
             hashing ^= hash(tuple(self))
             return hashing
         raise BoxTypeError("unhashable type: 'BoxList'")
 
+    @limit_recursion
     def to_list(self) -> list:
         new_list: list[Any] = []
         for x in self:

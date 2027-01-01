@@ -37,6 +37,7 @@ from box.converters import (
     yaml_available,
 )
 from box.exceptions import BoxError, BoxKeyError, BoxTypeError, BoxValueError, BoxWarning
+from box.recursion import limit_recursion
 
 __all__ = ["Box"]
 
@@ -160,20 +161,27 @@ class _BoxTuple(tuple):
 
 
 def _recursive_tuples(iterable, box_class, recreate_tuples=False, **kwargs):
-    out_list = []
-    for i in iterable:
-        if isinstance(i, dict):
-            out_list.append(box_class(i, **kwargs))
-        elif isinstance(i, list) or (recreate_tuples and isinstance(i, tuple)):
-            out_list.append(_recursive_tuples(i, box_class, recreate_tuples, **kwargs))
-        else:
-            out_list.append(i)
-    out = _BoxTuple(out_list)
-    if isinstance(iterable, box.BoxList):
-        iterable._comment_copy_to(out)
-    return out
+    # Python 3.15 does not count calls that pass **kwargs towards the recursion limit, so the recursion is in here
+    @limit_recursion
+    def convert(items):
+        out = _BoxTuple(
+            [
+                box_class(i, **kwargs)
+                if isinstance(i, dict)
+                else convert(i)
+                if isinstance(i, list) or (recreate_tuples and isinstance(i, tuple))
+                else i
+                for i in items
+            ]
+        )
+        if isinstance(items, box.BoxList):
+            items._comment_copy_to(out)
+        return out
+
+    return convert(iterable)
 
 
+@limit_recursion
 def _to_native_tuple(iterable):
     """Convert a tuple's Box/BoxList members back to native types.
 
@@ -392,6 +400,7 @@ class Box(dict):
         obj._box_config["__unpickling"] = True
         return obj
 
+    @limit_recursion
     def __init__(self, *args: Any, **kwargs: Any):
         super().__init__()
         self._box_config = _build_box_config(self.__class__, kwargs)
@@ -1049,6 +1058,7 @@ class Box(dict):
             self._conversion_checks(key)
         self.__convert_and_store(key, value)
 
+    @limit_recursion
     def __set_in_child(self, child, key, value):
         """Write a dotted key's remainder into a child Box. While this box may still be written to although
         frozen (it is being constructed, or filled internally by a union or merge), so may its children: they
@@ -1200,6 +1210,7 @@ class Box(dict):
         for key in reversed(list(self.keys())):
             yield key
 
+    @limit_recursion
     def to_dict(self) -> dict:
         """
         Turn the Box and sub Boxes back into a native python dictionary.
