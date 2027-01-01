@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # Test files gathered from json.org and yaml.org
 
+import copy
 import csv
 import json
 import operator
@@ -1049,3 +1050,13 @@ def test_reinitialize_from_self():
     value.__init__(value)
     assert value.to_list() == [{"a": 1}]
     assert isinstance(value[0], Box)
+
+
+def test_deepcopy_shares_memo_with_the_other_copied_objects():
+    class Thing:
+        pass
+
+    thing = Thing()
+    copied, other = copy.deepcopy((BoxList([thing]), thing))
+    assert copied[0] is not thing
+    assert copied[0] is other
