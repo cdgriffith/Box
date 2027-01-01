@@ -15,19 +15,7 @@ class SBox(Box):
     property access of `dict` `json` and `yaml`
     """
 
-    _protected_keys = dir({}) + [
-        "to_dict",
-        "to_json",
-        "to_yaml",
-        "json",
-        "yaml",
-        "from_yaml",
-        "from_json",
-        "dict",
-        "toml",
-        "from_toml",
-        "to_toml",
-    ]
+    _protected_keys = dir(Box) + ["dict", "json", "yaml", "toml"]
 
     @property
     def dict(self) -> builtins.dict:
