@@ -89,6 +89,50 @@ except ImportError:
 
 yaml_available = pyyaml_available or ruamel_available
 
+if pyyaml_available:  # pragma: no branch (depends on installed packages)
+    _MAP_TAG = "tag:yaml.org,2002:map"
+    _SEQ_TAG = "tag:yaml.org,2002:seq"
+    _TUPLE_TAG = "tag:yaml.org,2002:python/tuple"
+
+    class _BoxYamlDumper(yaml.Dumper):
+        """
+        PyYAML's default Dumper, writing tuple values as plain sequences as ruamel.yaml does. A frozen Box
+        stores its lists as tuples, and the "!!python/tuple" tag cannot be read back by from_yaml.
+        """
+
+        def serialize(self, node):
+            _untag_tuple_values(node)
+            super().serialize(node)
+
+    def _untag_tuple_values(root):
+        """
+        Turn the tuple nodes reached through plain mappings and sequences into sequence nodes. Mapping keys
+        (a list cannot be a key) and the contents of any other tagged object keep their tags.
+        """
+        tuples = []
+        kept = set()
+        seen = set()
+        stack = [(root, False)]
+        while stack:
+            node, keep = stack.pop()
+            if (id(node), keep) in seen:
+                continue
+            seen.add((id(node), keep))
+            if keep:
+                kept.add(id(node))
+            elif node.tag == _TUPLE_TAG:
+                tuples.append(node)
+            keep = keep or node.tag not in (_MAP_TAG, _SEQ_TAG, _TUPLE_TAG)
+            if isinstance(node, yaml.MappingNode):
+                for key_node, value_node in node.value:
+                    stack += [(key_node, True), (value_node, keep)]
+            elif isinstance(node, yaml.SequenceNode):
+                stack += [(child, keep) for child in node.value]
+        for node in tuples:
+            if id(node) not in kept:
+                node.tag = _SEQ_TAG
+
+
 BOX_PARAMETERS = (
     "default_box",
     "default_box_attr",
@@ -220,6 +264,7 @@ def _to_yaml(
             ruamel_dump(string_stream)
             text = string_stream.getvalue()
     else:
+        yaml_kwargs.setdefault("Dumper", _BoxYamlDumper)
         text = yaml.dump(obj, default_flow_style=default_flow_style, width=width, sort_keys=sort_keys, **yaml_kwargs)
     if not filename:
         return text
