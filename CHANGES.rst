@@ -1,5 +1,15 @@
 Changelog
 
+Version 8.3.1
+-------------
+
+* Fixing from_yaml crashing the Python interpreter (segmentation fault) in the compiled wheels for a YAML alias that points to a container it is in, such as ``&x [1, *x]`` or ``&x {a: {b: *x}}``. Loading YAML from an untrusted source could be used to stop the process. Aliases to the direct container load as before Box 8, longer loops raise RecursionError
+* Fixing other data that contains itself or is nested too deep crashing the compiled wheels the same way, such as a dotted key with thousands of parts in a DDBox, or looked up in a Box that contains itself. It now raises RecursionError, as the pure Python version does
+* Changing how deep data can be nested in the compiled wheels to about 330 levels, as in the pure Python version. Deeper data raises RecursionError, it could crash the interpreter in threads with a stack of 2 MB or less
+* Fixing writing below thousands of missing keys of a default_box crashing the compiled wheels
+* Fixing a list that contains itself in a frozen Box using up all memory on Python 3.15, also without compiled code. It now raises RecursionError
+* Fixing hash() of a frozen BoxList that contains itself crashing the same way, it now raises BoxTypeError
+
 Version 8.3.0
 -------------
 

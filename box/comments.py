@@ -19,6 +19,7 @@ from typing import Any
 
 from box.converters import _ruamel_to_builtin
 from box.exceptions import BoxValueError
+from box.recursion import limit_recursion
 
 __all__ = [
     "extract_comments",
@@ -164,7 +165,8 @@ def extract_comments(root: Any) -> dict | None:
         model["start"] = [line for token in root_comment[1] for line in _token_lines(token.value)[:-1]]
         seen.update(id(token) for token in root_comment[1])
 
-    def walk(node, path):
+    @limit_recursion
+    def walk(node, path, parents=()):
         if isinstance(node, CommentedMap):
             items = node.items()
             is_map = True
@@ -173,6 +175,8 @@ def extract_comments(root: Any) -> dict | None:
             is_map = False
         else:
             return
+        if any(node is parent for parent in parents):
+            return  # An alias to a container it is in, following it would never end
         node_comment = getattr(node.ca, "comment", None)
         if path and node_comment and len(node_comment) > 1:
             take_lines(node_comment[1])
@@ -188,7 +192,7 @@ def extract_comments(root: Any) -> dict | None:
                     take_lines(tokens[3])  # comment lines between "key:" and its nested value
                 else:
                     handle(tokens[0], item_path)
-            walk(value, item_path)
+            walk(value, item_path, (*parents, node))
 
     walk(root, ())
     if pending:

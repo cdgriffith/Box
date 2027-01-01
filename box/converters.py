@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import IO, Any, cast
 
 from box.exceptions import BoxError
+from box.recursion import limit_recursion
 
 pyyaml_available = True
 ruamel_available = True
@@ -219,7 +220,8 @@ def _to_yaml(
     return pyyaml_dump()
 
 
-def _ruamel_to_builtin(obj):
+@limit_recursion
+def _ruamel_to_builtin(obj, _parents: dict | None = None):
     """Convert ruamel.yaml numeric and boolean scalar types to plain Python builtins.
 
     ScalarFloat/ScalarInt survive Box.to_dict() and break serializers
@@ -229,11 +231,23 @@ def _ruamel_to_builtin(obj):
     blocks, quoted strings) are left alone so to_yaml keeps their formatting, and
     ScalarBoolean (used for anchored booleans) is not an int subclass, so it is checked
     explicitly rather than falling through to int.
+
+    A YAML alias can point to a container it is in. Such a loop is kept, following it would never end, which
+    crashes the interpreter when this module is compiled.
     """
-    if isinstance(obj, dict):
-        return {_ruamel_to_builtin(k): _ruamel_to_builtin(v) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [_ruamel_to_builtin(v) for v in obj]
+    if isinstance(obj, (dict, list)):
+        parents = {} if _parents is None else _parents
+        if id(obj) in parents:
+            return parents[id(obj)]
+        out: Any = {} if isinstance(obj, dict) else []
+        parents[id(obj)] = out
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                out[_ruamel_to_builtin(k, parents)] = _ruamel_to_builtin(v, parents)
+        else:
+            out.extend([_ruamel_to_builtin(v, parents) for v in obj])
+        del parents[id(obj)]
+        return out
     if type(obj).__module__.startswith("ruamel"):
         from ruamel.yaml.scalarbool import ScalarBoolean
 

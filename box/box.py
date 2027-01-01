@@ -37,6 +37,7 @@ from box.converters import (
     yaml_available,
 )
 from box.exceptions import BoxError, BoxKeyError, BoxTypeError, BoxValueError, BoxWarning
+from box.recursion import limit_recursion
 
 __all__ = ["Box"]
 
@@ -89,6 +90,16 @@ _tuple_pos_re = re.compile(r"\[(\d+)\]")
 _tuple_comment_index_re = re.compile(r"\[(-?\d+)\]")
 
 
+#: A shorter box_dots path can't lead to more calls than the recursion limit allows, so they need not count
+_LONG_PATH = 1000
+
+
+@limit_recursion
+def _in_child(method, *args):
+    """Go on with a box_dots path in the value its first part leads to, with a call that counts when compiled"""
+    return method(*args)
+
+
 class _BoxTuple(tuple):
     """
     The tuple ``frozen_box`` stores a list as. Unlike a plain tuple it can carry comments (#184) and
@@ -104,6 +115,8 @@ class _BoxTuple(tuple):
             children = item[list_pos.end() :].lstrip(".")
             if not children:
                 return value
+            if len(item) > _LONG_PATH and isinstance(value, (Box, box.BoxList, _BoxTuple)):
+                return _in_child(value.__getitem__, children, _ignore_default)
             if _ignore_default and isinstance(value, (Box, box.BoxList, _BoxTuple)):
                 return value.__getitem__(children, _ignore_default=True)
             return value[children]
@@ -160,20 +173,27 @@ class _BoxTuple(tuple):
 
 
 def _recursive_tuples(iterable, box_class, recreate_tuples=False, **kwargs):
-    out_list = []
-    for i in iterable:
-        if isinstance(i, dict):
-            out_list.append(box_class(i, **kwargs))
-        elif isinstance(i, list) or (recreate_tuples and isinstance(i, tuple)):
-            out_list.append(_recursive_tuples(i, box_class, recreate_tuples, **kwargs))
-        else:
-            out_list.append(i)
-    out = _BoxTuple(out_list)
-    if isinstance(iterable, box.BoxList):
-        iterable._comment_copy_to(out)
-    return out
+    # Python 3.15 does not count calls that pass **kwargs towards the recursion limit, so the recursion is in here
+    @limit_recursion
+    def convert(items):
+        out = _BoxTuple(
+            [
+                box_class(i, **kwargs)
+                if isinstance(i, dict)
+                else convert(i)
+                if isinstance(i, list) or (recreate_tuples and isinstance(i, tuple))
+                else i
+                for i in items
+            ]
+        )
+        if isinstance(items, box.BoxList):
+            items._comment_copy_to(out)
+        return out
+
+    return convert(iterable)
 
 
+@limit_recursion
 def _to_native_tuple(iterable):
     """Convert a tuple's Box/BoxList members back to native types.
 
@@ -392,6 +412,7 @@ class Box(dict):
         obj._box_config["__unpickling"] = True
         return obj
 
+    @limit_recursion
     def __init__(self, *args: Any, **kwargs: Any):
         super().__init__()
         self._box_config = _build_box_config(self.__class__, kwargs)
@@ -573,7 +594,7 @@ class Box(dict):
                 return False
         it = self[first_item]
         if isinstance(it, Box):
-            return it.__dots_int_key(children) in it
+            return _in_child(it.__contains__, it.__dots_int_key(children))
         if isinstance(it, (box.BoxList, _BoxTuple)):
             # children is the rest of the path starting with "[", e.g. "[0].x"
             try:
@@ -872,6 +893,8 @@ class Box(dict):
                     if isinstance(child, Box):
                         children = child.__dots_int_key(children)
                     if hasattr(child, "__getitem__"):
+                        if len(item) > _LONG_PATH and isinstance(child, (Box, box.BoxList, _BoxTuple)):
+                            return _in_child(child.__getitem__, children, _ignore_default)
                         if _ignore_default and isinstance(child, (Box, box.BoxList, _BoxTuple)):
                             return child.__getitem__(children, _ignore_default=True)
                         return child[children]
@@ -908,6 +931,7 @@ class Box(dict):
             raise BoxKeyError(str(err)) from _exception_cause(err)
         return value
 
+    @limit_recursion
     def _flush_pending_parent(self):
         """
         With `default_box_create_on_get=False` a missing key returns an ephemeral child Box that is
@@ -970,9 +994,9 @@ class Box(dict):
             if dict.__contains__(self, first):
                 child = dict.__getitem__(self, first)
                 if isinstance(child, Box):
-                    return child._comment_owner(child.__dots_int_key(children))
+                    return _in_child(child._comment_owner, child.__dots_int_key(children))
                 if isinstance(child, (box.BoxList, _BoxTuple)):
-                    return child._comment_owner(children)
+                    return _in_child(child._comment_owner, children)
         raise BoxKeyError(f"{key!r} is not in the Box, comments can only be attached to existing keys")
 
     def _comment_copy_to(self, other):
@@ -1049,6 +1073,7 @@ class Box(dict):
             self._conversion_checks(key)
         self.__convert_and_store(key, value)
 
+    @limit_recursion
     def __set_in_child(self, child, key, value):
         """Write a dotted key's remainder into a child Box. While this box may still be written to although
         frozen (it is being constructed, or filled internally by a union or merge), so may its children: they
@@ -1096,7 +1121,7 @@ class Box(dict):
             if isinstance(child, Box):
                 children = child.__dots_int_key(children)
             if hasattr(child, "__delitem__"):
-                return child.__delitem__(children)
+                return _in_child(child.__delitem__, children)
         if key not in self.keys() and self.__camel_destructive():
             if isinstance(key, str):
                 for each_key in self:
@@ -1200,6 +1225,7 @@ class Box(dict):
         for key in reversed(list(self.keys())):
             yield key
 
+    @limit_recursion
     def to_dict(self) -> dict:
         """
         Turn the Box and sub Boxes back into a native python dictionary.

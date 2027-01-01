@@ -15,6 +15,8 @@ from setuptools import setup
 
 root = Path(__file__).resolve().parent
 
+NOT_COMPILED = ("__init__.py", "recursion.py")
+
 try:
     from Cython.Build import cythonize
 except ImportError:
@@ -22,7 +24,7 @@ except ImportError:
     print("WARNING: Cython not installed, could not optimize box.", file=sys.stderr)
 else:
     ext_modules = cythonize(
-        [str(file.relative_to(root)) for file in (root / "box").glob("*.py") if file.name != "__init__.py"],
+        [str(file.relative_to(root)) for file in (root / "box").glob("*.py") if file.name not in NOT_COMPILED],
         compiler_directives={"language_level": 3},
     )
 
