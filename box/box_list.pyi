@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 from os import PathLike as PathLike
-from typing import Any
+from typing import Any, Self, SupportsIndex
 
 import box
 from box.converters import (
@@ -27,12 +27,15 @@ class BoxList(list):
     def __getitem__(self, item: Any): ...
     def __delitem__(self, key: Any): ...
     def __setitem__(self, key: Any, value: Any): ...
+    def __add__(self, other: list[Any]) -> Self: ...
+    def __mul__(self, count: SupportsIndex) -> Self: ...
+    def __rmul__(self, count: SupportsIndex) -> Self: ...
     def append(self, p_object: Any) -> None: ...
     def extend(self, iterable: Any) -> None: ...
     def insert(self, index: Any, p_object: Any) -> None: ...
-    def copy(self) -> BoxList: ...
-    def __copy__(self) -> BoxList: ...
-    def __deepcopy__(self, memo: Any | None = ...) -> BoxList: ...
+    def copy(self) -> Self: ...
+    def __copy__(self) -> Self: ...
+    def __deepcopy__(self, memo: Any | None = ...) -> Self: ...
     def __hash__(self) -> int: ...  # type: ignore[override]
     def get_comment(self, key: Any = ...) -> dict[str, str] | None: ...
     def set_comment(self, key: Any, text: str | None, position: str | None = ...) -> None: ...
@@ -41,7 +44,7 @@ class BoxList(list):
     def _dotted_helper(self) -> list[str]: ...
     def to_json(
         self,
-        filename: str | PathLike = ...,
+        filename: str | PathLike | None = ...,
         encoding: str = ...,
         errors: str = ...,
         multiline: bool = ...,
@@ -50,8 +53,9 @@ class BoxList(list):
     @classmethod
     def from_json(
         cls,
-        json_string: str = ...,
-        filename: str | PathLike = ...,
+        /,
+        json_string: str | bytes | bytearray | None = ...,
+        filename: str | PathLike | None = ...,
         encoding: str = ...,
         errors: str = ...,
         multiline: bool = ...,
@@ -59,8 +63,8 @@ class BoxList(list):
     ) -> Any: ...
     def to_yaml(
         self,
-        filename: str | PathLike = ...,
-        default_flow_style: bool = ...,
+        filename: str | PathLike | None = ...,
+        default_flow_style: bool | None = ...,
         encoding: str = ...,
         errors: str = ...,
         width: int = ...,
@@ -69,44 +73,50 @@ class BoxList(list):
     @classmethod
     def from_yaml(
         cls,
-        yaml_string: str = ...,
-        filename: str | PathLike = ...,
+        yaml_string: str | bytes | None = ...,
+        filename: str | PathLike | None = ...,
         encoding: str = ...,
         errors: str = ...,
         **kwargs: Any,
     ) -> Any: ...
     def to_toml(
-        self, filename: str | PathLike = ..., key_name: str = ..., encoding: str = ..., errors: str = ...
+        self, filename: str | PathLike | None = ..., key_name: str = ..., encoding: str = ..., errors: str = ...
     ) -> Any: ...
     @classmethod
     def from_toml(
         cls,
-        toml_string: str = ...,
-        filename: str | PathLike = ...,
+        toml_string: str | None = ...,
+        filename: str | PathLike | None = ...,
         key_name: str = ...,
         encoding: str = ...,
         errors: str = ...,
         **kwargs: Any,
     ) -> Any: ...
-    def to_msgpack(self, filename: str | PathLike = ..., **kwargs: Any) -> Any: ...
+    def to_msgpack(self, filename: str | PathLike | None = ..., **kwargs: Any) -> Any: ...
     @classmethod
-    def from_msgpack(cls, msgpack_bytes: bytes = ..., filename: str | PathLike = ..., **kwargs: Any) -> Any: ...
-    def to_toon(self, filename: str | PathLike = ..., encoding: str = ..., errors: str = ..., **kwargs: Any) -> Any: ...
+    def from_msgpack(
+        cls, msgpack_bytes: bytes | None = ..., filename: str | PathLike | None = ..., **kwargs: Any
+    ) -> Any: ...
+    def to_toon(
+        self, filename: str | PathLike | None = ..., encoding: str = ..., errors: str = ..., **kwargs: Any
+    ) -> Any: ...
     @classmethod
     def from_toon(
         cls,
-        toon_string: str = ...,
-        filename: str | PathLike = ...,
+        toon_string: str | None = ...,
+        filename: str | PathLike | None = ...,
         encoding: str = ...,
         errors: str = ...,
         **kwargs: Any,
     ) -> Any: ...
-    def to_csv(self, filename: str | PathLike = ..., encoding: str = ..., errors: str = ..., **kwargs: Any) -> Any: ...
+    def to_csv(
+        self, filename: str | PathLike | None = ..., encoding: str = ..., errors: str = ..., **kwargs: Any
+    ) -> Any: ...
     @classmethod
     def from_csv(
         cls,
-        csv_string: str = ...,
-        filename: str | PathLike = ...,
+        csv_string: str | None = ...,
+        filename: str | PathLike | None = ...,
         encoding: str = ...,
         errors: str = ...,
         **kwargs: Any,

@@ -12,7 +12,7 @@ __all__ = ["SBox", "DDBox"]
 class SBox(Box):
     """
     ShorthandBox (SBox) allows for
-    property access of `dict` `json` and `yaml`
+    property access of `dict`, `json`, `yaml` and `toml`
     """
 
     _protected_keys = dir(Box) + ["dict", "json", "yaml", "toml"]
@@ -32,9 +32,6 @@ class SBox(Box):
     @property
     def toml(self) -> str:
         return self.to_toml()
-
-    def __repr__(self):
-        return f"{self.__class__.__name__}({self})"
 
 
 class DDBox(SBox):

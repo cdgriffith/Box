@@ -81,3 +81,13 @@ def test_user_frozenset_representers_are_kept(monkeypatch):
     monkeypatch.setattr(yaml.Dumper, "yaml_representers", dict(yaml.Dumper.yaml_representers))
     yaml.add_representer(frozenset, lambda dumper, data: dumper.represent_str("custom"))
     assert Box(a=frozenset({1})).to_yaml() == "a: custom\n"
+
+
+@pytest.mark.parametrize("name", ["SafeDumper", "Dumper"])
+def test_dumper_of_the_user(name, monkeypatch):
+    """One passed to to_yaml, for example to indent lists, writes the same types as the default one"""
+    yaml = pytest.importorskip("yaml", exc_type=ImportError)
+    monkeypatch.setattr("box.converters.ruamel_available", False)
+    dumper = getattr(yaml, name)
+    assert Box(a={1}, frozen_box=True).to_yaml(Dumper=dumper) == "a: !!set\n  1: null\n"
+    assert Box(a=Point(1, 2)).to_yaml(Dumper=dumper) == Box(a=(1, 2)).to_yaml(Dumper=dumper)

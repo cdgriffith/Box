@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -542,20 +542,20 @@ wheels = [
 
 [[package]]
 name = "docutils"
-version = "0.23"
+version = "0.23.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/39/a4/5180d9afc57e8fca05601dd652bdff19604c218814037fe90ffc7625a50a/docutils-0.23.tar.gz", hash = "sha256:746f5060322511280a1e50eb76846ed6bf2342984b2ac04dc42caa1a8d78799e", size = 2303823, upload-time = "2026-05-27T17:41:06.934Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7b/23/ea3a45c92502f5ce03735e02bbd9ce2f140817a0768f728cfa7307f7acc5/docutils-0.23.2.tar.gz", hash = "sha256:fec9e0c783ddf63dd47727924e28382f5ba2ceae089eb68f150781cd8c4a8bee", size = 2305517, upload-time = "2026-12-17T21:28:22.487Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/32/91/30151a39f7570f448ed84529390628a651d7f27c87d73c9b887f8189695e/docutils-0.23-py3-none-any.whl", hash = "sha256:25d013af9bf23bc1c7b2b093dff4208166c53a94786c9e447808335ef1185fea", size = 634701, upload-time = "2026-05-27T17:40:58.442Z" },
+    { url = "https://files.pythonhosted.org/packages/47/c2/147f3302953496a8cd6e4ae53f51b8d1633e684f3bf2f298507a7e9cf5eb/docutils-0.23.2-py3-none-any.whl", hash = "sha256:6a1fd7a2f948c0f79c004e7667a1e33a7bd201c3eacdcdede797bf5d5ac23d57", size = 635073, upload-time = "2026-12-17T21:28:13.77Z" },
 ]
 
 [[package]]
 name = "filelock"
-version = "4.2.8"
+version = "4.7.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c8/51/6619729344deb33a55ead1fbf50ac6435f43e33d6d57e56acd1495b24233/filelock-4.2.8.tar.gz", hash = "sha256:23df640ac0c3351f8d15c9739072d63be9078758b7d102a2183277ceb96605a3", size = 662554, upload-time = "2026-11-04T07:46:45.354Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fd/31/6a97257d2f6c287adae314ac5cdaf20fd89d700497daacbb16b9fa415b73/filelock-4.7.0.tar.gz", hash = "sha256:e8bd243a446fc6d5b72beaf66ea9c8fe861b9c9282cd22866c41e9899182c076", size = 776112, upload-time = "2026-12-18T23:46:05.467Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d2/ee/69ac34614c54831e0c4d34b92554d4df5b7ae71173d308040d44c432351f/filelock-4.2.8-py3-none-any.whl", hash = "sha256:c2be657e2c279cb032af8e4ea8ce2e20aa982e540be77fcaa34910d068ac2510", size = 164577, upload-time = "2026-11-04T07:46:43.907Z" },
+    { url = "https://files.pythonhosted.org/packages/98/67/9a25620cfe8714d1cbc824dfa137726f51c3f96907d03481d59dc4b9a826/filelock-4.7.0-py3-none-any.whl", hash = "sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b", size = 250968, upload-time = "2026-12-18T23:46:03.958Z" },
 ]
 
 [[package]]
@@ -1135,7 +1135,7 @@ source = { editable = "." }
 all = [
     { name = "msgpack" },
     { name = "ruamel-yaml" },
-    { name = "toml" },
+    { name = "tomli-w" },
 ]
 msgpack = [
     { name = "msgpack" },
@@ -1147,10 +1147,13 @@ ruamel-yaml = [
     { name = "ruamel-yaml" },
 ]
 toml = [
-    { name = "toml" },
+    { name = "tomli-w" },
 ]
 tomli = [
     { name = "tomli-w" },
+]
+toon = [
+    { name = "toon-format" },
 ]
 yaml = [
     { name = "ruamel-yaml" },
@@ -1166,9 +1169,11 @@ dev = [
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pyyaml" },
     { name = "ruamel-yaml" },
     { name = "ruff" },
     { name = "setuptools" },
+    { name = "toml" },
     { name = "tomli-w" },
     { name = "toon-format" },
     { name = "twine" },
@@ -1181,7 +1186,9 @@ test = [
     { name = "msgpack" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pyyaml" },
     { name = "ruamel-yaml" },
+    { name = "toml" },
     { name = "tomli-w" },
     { name = "toon-format" },
     { name = "types-pyyaml" },
@@ -1195,11 +1202,12 @@ requires-dist = [
     { name = "ruamel-yaml", marker = "extra == 'all'", specifier = ">=0.19.1" },
     { name = "ruamel-yaml", marker = "extra == 'ruamel-yaml'", specifier = ">=0.19.1" },
     { name = "ruamel-yaml", marker = "extra == 'yaml'", specifier = ">=0.19.1" },
-    { name = "toml", marker = "extra == 'all'" },
-    { name = "toml", marker = "extra == 'toml'" },
+    { name = "tomli-w", marker = "extra == 'all'" },
+    { name = "tomli-w", marker = "extra == 'toml'" },
     { name = "tomli-w", marker = "extra == 'tomli'" },
+    { name = "toon-format", marker = "extra == 'toon'" },
 ]
-provides-extras = ["all", "yaml", "ruamel-yaml", "pyyaml", "tomli", "toml", "msgpack"]
+provides-extras = ["all", "yaml", "ruamel-yaml", "pyyaml", "tomli", "toml", "msgpack", "toon"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1211,9 +1219,11 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ruamel-yaml", specifier = ">=0.19.1" },
     { name = "ruff", specifier = ">=0.17.3" },
     { name = "setuptools", specifier = ">=84.2.1" },
+    { name = "toml", specifier = ">=0.10.2" },
     { name = "tomli-w", specifier = ">=1.2.0" },
     { name = "toon-format", specifier = ">=1.2.0" },
     { name = "twine", specifier = ">=7.0.0" },
@@ -1226,7 +1236,9 @@ test = [
     { name = "msgpack", specifier = ">=1.2.4" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ruamel-yaml", specifier = ">=0.19.1" },
+    { name = "toml", specifier = ">=0.10.2" },
     { name = "tomli-w", specifier = ">=1.2.0" },
     { name = "toon-format", specifier = ">=1.2.0" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20261103" },

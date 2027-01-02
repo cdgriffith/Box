@@ -78,7 +78,7 @@ RISK_PATHS = [
     (r"\.(spec|nsi)$", "high", "PyInstaller / NSIS installer definition"),
     (r"^cmd/", "high", "Go installer / launcher shipped to end users"),
     (
-        r"(^|/)(\.claude/|CLAUDE\.md$|AGENTS\.md$|\.cursor|\.github/copilot)",
+        r"(^|/)(\.claude/|CLAUDE(\.local)?\.md$|AGENTS\.md$|\.cursor|\.github/copilot)",
         "critical",
         "AI agent instructions: prompt-injection surface",
     ),
@@ -90,7 +90,12 @@ RISK_PATHS = [
     ),
     (r"(^|/)\.(vscode|idea|devcontainer)/", "high", "editor / devcontainer config: can run tasks when opened"),
     (r"(^|/)(uv\.toml|pip\.conf|pip\.ini|\.python-version)$", "high", "package index / interpreter config"),
-    (r"(^|/)(pytest\.ini|tox\.ini|\.coveragerc)$", "high", "test runner config: can load plugins in CI"),
+    (
+        r"(^|/)(\.?pytest\.(ini|toml)|tox\.ini|\.coveragerc|\.?mypy\.ini)$",
+        "high",
+        "test runner / type checker config: can load plugins in CI",
+    ),
+    (r"\.pth$", "high", "path file: runs code whenever Python starts"),
     (r"(^|/)\.(env|npmrc|pypirc)", "critical", "credential / registry config"),
     (r"\.(pyx|pxd|c|cpp|so|pyd|dll|dylib|exe|whl|egg)$", "high", "compiled or native code"),
     (r"^(test|tests)/", "low", "tests: executed in CI, review like code"),
@@ -253,9 +258,23 @@ def hidden_chars(text: str) -> list[str]:
                 found.add(f"U+{cp:04X} {label}")
                 break
         else:
-            if unicodedata.category(ch) == "Cf" and not 0x1F3FB <= cp <= 0x1F3FF:
+            category = unicodedata.category(ch)
+            if category == "Cf" and not 0x1F3FB <= cp <= 0x1F3FF:
                 found.add(f"U+{cp:04X} format character")
+            elif category in {"Cc", "Zl", "Zp"} and ch not in "\t\n" and not (ch == "\r" and next_char in {"\n", ""}):
+                found.add(f"U+{cp:04X} control character or line separator")
     return sorted(found)
+
+
+def show_hidden(json_text: str) -> str:
+    """Write the invisible characters in JSON text as escapes, so whoever reads it sees them. Still the same JSON.
+
+    Example: U+202E itself in the text becomes the six characters \\u202e
+    """
+    for ch in sorted(set(json_text) - {"\n"}):
+        if hidden_chars(ch):
+            json_text = json_text.replace(ch, json.dumps(ch)[1:-1])
+    return json_text
 
 
 def html_comments(text: str) -> list[str]:
@@ -687,6 +706,8 @@ def scan_pull_request(repo: str, number: int, extra_paths: list[str]) -> dict:
     pr = run_gh(["api", f"repos/{repo}/pulls/{number}"])
     files = paged(f"repos/{repo}/pulls/{number}/files")
     commits = paged(f"repos/{repo}/pulls/{number}/commits")
+    if run_gh(["api", f"repos/{repo}/pulls/{number}"])["head"]["sha"] != pr["head"]["sha"]:
+        sys.exit(f"PR {number} got new commits during the scan, so its files may not match the head commit: scan again")
     author = pr["user"]["login"]
     profile = run_gh(["api", f"users/{author}"], allow_fail=True)
     rank = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
@@ -701,10 +722,15 @@ def scan_pull_request(repo: str, number: int, extra_paths: list[str]) -> dict:
         for flag in scan_text(c["commit"]["message"]):
             findings.append({"severity": "high", "file": f"commit {c['sha'][:10]} message", "reason": flag})
 
+    if len(files) < (pr.get("changed_files") or 0):
+        reason = f"GitHub lists only {len(files)} of {pr['changed_files']} changed files: inspect the others manually"
+        findings.append({"severity": "high", "file": "PR", "reason": reason})
+
     for f in files:
         fname = f["filename"]
         for pat, sev, why in path_rules:
-            if re.search(pat, fname) or (f.get("previous_filename") and re.search(pat, f["previous_filename"])):
+            # Claude.md is CLAUDE.md on Windows and macOS
+            if any(re.search(pat, name, re.IGNORECASE) for name in (fname, f.get("previous_filename")) if name):
                 findings.append({"severity": sev, "file": fname, "reason": why})
         if f["status"] != "removed" and not f.get("patch"):
             findings.append(
@@ -716,10 +742,12 @@ def scan_pull_request(repo: str, number: int, extra_paths: list[str]) -> dict:
             )
         if f.get("status") == "renamed":
             findings.append({"severity": "low", "file": fname, "reason": f"renamed from {f.get('previous_filename')}"})
-        added = [
-            ln[1:] for ln in (f.get("patch") or "").splitlines() if ln.startswith("+") and not ln.startswith("+++")
-        ]
+        # Only "\n" ends a line of a diff: splitlines() also splits at a lone "\r" or a form feed and would drop what
+        # follows. The API's patch has no "+++ b/file" header, so "+++" is an added line that starts with "++".
+        added = [ln[1:] for ln in (f.get("patch") or "").split("\n") if ln.startswith("+")]
         joined = "\n".join(ln[:MAX_SCAN_LINE] for ln in added)[:MAX_SCAN_CHARS]
+        if len(joined) < len("\n".join(added)):
+            findings.append({"severity": "high", "file": fname, "reason": "too long to scan in full, inspect manually"})
         for pat, sev, why in ADDED_LINE_PATTERNS:
             for m in re.finditer(pat, joined, re.IGNORECASE):
                 line = joined[: m.start()].count("\n")
@@ -814,8 +842,9 @@ def main(argv: list[str] | None = None) -> int:
         result = collect_activity(
             a.repo, a.since, {m.lower() for m in a.maintainer} or {"cdgriffith"}, a.dev_branch, a.release_branch
         )
-        text = json.dumps(result, indent=1, ensure_ascii=False)
+        text = show_hidden(json.dumps(result, indent=1, ensure_ascii=False))
         if a.out:
+            Path(a.out).parent.mkdir(parents=True, exist_ok=True)
             Path(a.out).write_text(text, encoding="utf-8")
             print(f"wrote {a.out}: {len(result['pull_requests'])} PRs, {len(result['issues'])} issues")
         else:
@@ -825,7 +854,7 @@ def main(argv: list[str] | None = None) -> int:
         result = retarget_pull_request(a.repo, a.pr, maintainers, a.dev_branch, a.release_branch)
         print(json.dumps(result, indent=1))
     elif a.cmd == "scan-pr":
-        print(json.dumps(scan_pull_request(a.repo, a.pr, a.extra_path), indent=1, ensure_ascii=False))
+        print(show_hidden(json.dumps(scan_pull_request(a.repo, a.pr, a.extra_path), indent=1, ensure_ascii=False)))
     elif a.cmd == "record":
         state = load_state(a.repo)
         if a.checked_at:

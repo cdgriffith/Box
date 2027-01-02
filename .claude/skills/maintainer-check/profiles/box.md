@@ -52,6 +52,8 @@
 - `^setup\.py$`, `^box/.*\.pyi$`: Cython build hooks and the type stubs shipped to users.
   (The `box/*.py` modules are compiled by Cython in the release wheels, so the same code runs
   as C in most installs: review core-module changes like native code.)
+- `^README\.rst$`: `test/test_docs.py` runs its Python examples, in CI and on the maintainer's machine.
+  A change that only touches the README still runs code.
 - `^test/data/`: fixtures read by the converters (YAML, TOML or pickle-like inputs). Check for
   unsafe loaders.
 

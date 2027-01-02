@@ -1,37 +1,362 @@
 Changelog
 
-Version 8.4.0
+Version 9.0.0
 -------------
 
-* Speeding up deletion by the original spelling of a camel_killer_box key by looking up the converted key directly
-* Fixing keys(dotted=True) listing unreachable paths and items(dotted=True) raising an error when an integer key and its string equivalent have different children (thanks to laoyuansu)
-* Adding csv writer options such as delimiter and quoting to BoxList.to_csv(), matching the reader options of BoxList.from_csv() (thanks to joy670)
-* Changing attribute conversion of keys such as "remote-id", "class" and 42 to no longer copy the Box configuration, which makes building a Box from such keys faster (thanks to lkjsxc)
-* Changing in-place repetition of a BoxList with item comments to read the original comments only once, its runtime grew quadratically with the count (thanks to leofratu)
-* Fixing to_json, to_yaml, to_toml, to_msgpack, to_toon and to_csv emptying or cutting off an existing file when the data can't be converted or encoded, for example Box(a=object()).to_json(filename=...) or a None value in to_toml. The file is now only opened once the output is complete (thanks to tm-droid and Turkish)
-* Fixing pop() with a default raising TypeError when a box_dots path continues past a string, bytes or plain tuple: Box({"a": "text"}, box_dots=True).pop("a.b", None) now returns None, as get() does (thanks to Ishaan Harish)
+Upgrading from 8
+
+These are the changes most likely to affect you. The comments show the result in 8.3 and in 9.0. All other changes are
+listed below.
+
+* **Copies have their own lists.** ``copy()``, ``Box(other)``, ``Box(rows=rows)``, slices of a Box, ``|``, ``+``, ``-``,
+  ``update()`` and ``merge_update()`` used to share them. If your code changes a list through a copy on purpose, use the
+  original. If it goes on filling a BoxList that is in a Box, put it there with ``box.rows = rows``, which still shares
+  it. Copying a Box with long lists takes longer now. A Box that you assign, or append to a BoxList, still shares its
+  lists with yours if both have the same options, so building a tree that way works as before.
+
+  .. code:: python
+
+      box = Box(rows=[1])
+      box.copy().rows.append(2)
+      box.rows  # 8: [1, 2]  # 9: [1]
+
+      rows = BoxList()
+      report = Box(rows=rows)
+      rows.append(1)
+      report.rows  # 8: [1]  # 9: []
+
+* **Copies, slices and operators don't call the __init__ of your subclass.** They take over its attributes instead, as
+  ``copy.copy()`` does for any object. Look for these in your classes, as they give no error:
+
+  - An ``__init__`` that gives ``self`` to another object, such as ``Api(self)``. In a copy that object is still the one
+    of the original, and changes the original. Make it with a ``functools.cached_property``, then every copy has its
+    own.
+  - A ``__setitem__`` that saves every change, or tells listeners. A copy has the path or client of the original now, so
+    changing it saves to the same place, and so does ``settings | {...}``. Save in a method that you call, such as
+    ``settings.save()``.
+  - A total of the items as an attribute. A slice has that of the whole Box. Make it a ``property``.
+
+  .. code:: python
+
+      class Config(Box):
+          def __init__(self, *args, path=None, **kwargs):
+              super().__init__(*args, **kwargs)
+              object.__setattr__(self, "path", path)
+              object.__setattr__(self, "api", Api(self))  # as a cached_property it is right in 8 and 9
+
+      config = Config(path="app.yml")
+      config.copy().path  # 8: None  # 9: 'app.yml'
+      config.copy().api is config.api  # 8: False  # 9: True
+
+* **copy.deepcopy() raises TypeError if your subclass has an attribute that can't be copied**, such as a lock or an open
+  file: "cannot pickle '_thread.lock' object". Before, ``__init__`` made a new one. Use ``box.copy()``, the copy has its
+  own Boxes and lists now. It shares all other values and the lock.
+
+* **A BoxList with items is copied into a Box that has other options**, such as a ``DDBox``, a ``ConfigBox`` or a
+  subclass of your own, and its items get these options and this class. Append to ``box.rows`` from then on, not to your
+  own list. If the ``__init__`` of your subclass takes something else first, such as a path, it gets the items there:
+  they end up empty without an error, or it raises ``RecursionError`` or ``TypeError``. Pass ``box_class=Box`` to
+  ``super().__init__()`` then. Nested dicts needed that already.
+
+  .. code:: python
+
+      rows = BoxList([{"userName": "a", "zip": None}])
+      box = Box(camel_killer_box=True, default_box=True)
+      box.rows = rows
+      rows.append({"userName": "b"})
+      len(box.rows)  # 8: 2  # 9: 1
+      box.to_dict()["rows"][0]  # 8: {'userName': 'a', 'zip': None}  # 9: {'user_name': 'a'}
+
+* **The items of a BoxList lose a class of their own in a Box**, also in a plain ``Box``. Methods of that class are
+  missing then: "'Box' object has no attribute". Pass ``box_intact_types=(Track,)`` to the Box to keep them. Copies of
+  the Box share them, as before.
+
+  .. code:: python
+
+      class Track(Box):
+          pass
+
+      tracks = BoxList([{"name": "a"}], box_class=Track)
+      type(Box(tracks=tracks).tracks[0]).__name__  # 8: 'Track'  # 9: 'Box'
+      type(Box(tracks=tracks, box_intact_types=(Track,)).tracks[0]).__name__  # 8: 'Track'  # 9: 'Track'
+
+* **camel_killer_box adds no underscore after "-", "." and the like.** And the attribute of a key such as "[DEFAULT]" is
+  ``DEFAULT``, no longer ``DEFAULT_``, also without camel_killer_box. Access with the original key works as before. Code
+  that uses the old names, such as ``box["content-_type"]`` or ``box.content__type``, has to change.
+
+  .. code:: python
+
+      box = Box({"Content-Type": 1}, camel_killer_box=True)
+      list(box)  # 8: ['content-_type']  # 9: ['content-type']
+      hasattr(box, "content_type")  # 8: False  # 9: True
+      hasattr(Box({"[DEFAULT]": 1}), "DEFAULT_")  # 8: True  # 9: False
+
+* **DDBox, or box_dots with default_box: writing through a missing path creates it**, and a path that goes on past a
+  text is a missing key. Code that catches the ``TypeError`` has to catch ``BoxKeyError``.
+
+  .. code:: python
+
+      box = DDBox(name="text")
+      box["a.b"].c = 1
+      "a" in box  # 8: False  # 9: True
+      box["name.first"]  # 8: TypeError  # 9: {}
+      Box(name="text", box_dots=True)["name.first"]  # 8: TypeError  # 9: BoxKeyError
+
+* **A dict or list from a default_box_attr function becomes a Box or BoxList.** ``box_intact_types=(dict,)`` keeps it.
+
+  .. code:: python
+
+      box = Box(default_box=True, default_box_attr=lambda: {"hits": 0})
+      type(box.user).__name__  # 8: 'dict'  # 9: 'Box'
+
+* **box_recast converts every value once and always raises BoxValueError.** Write
+  ``except BoxValueError``, from ``box.exceptions``, or ``except ValueError`` in place of ``except TypeError``.
+
+  .. code:: python
+
+      box = Box(price=1, box_recast={"price": lambda value: value * 2})
+      (box | {}).price  # 8: 4  # 9: 2
+      Box(port=None, box_recast={"port": int})  # 8: TypeError  # 9: BoxValueError
+
+* **The box -= other operator changes the Box itself**, as ``+=`` and ``|=`` do, so other names for it see the change.
+  Write ``box = box - other`` for a new one.
+
+  .. code:: python
+
+      box = same = Box(a=1, b=2)
+      box -= {"a": 1}
+      same  # 8: {'a': 1, 'b': 2}  # 9: {'b': 2}
+
+* **Sets in a frozen Box become frozensets, bytearrays become bytes**, as lists become tuples. They stay that in
+  ``to_dict()`` and in copies that aren't frozen. ``merge_update({})`` raises ``BoxError``, as ``update({})`` did.
+
+  .. code:: python
+
+      frozen = Box(tags={"a"}, frozen_box=True)
+      isinstance(frozen.tags, set)  # 8: True  # 9: False
+
+* **ConfigBox returns an explicit None default**, finds the keys of ``box_recast`` in any case, and ``list()`` gives
+  an empty list for an empty text.
+
+  .. code:: python
+
+      ConfigBox().int("port", None)  # 8: BoxKeyError  # 9: None
+      ConfigBox({"PORT": "80"}, box_recast={"port": int}).PORT  # 8: '80'  # 9: 80
+      ConfigBox(hosts="").list("hosts")  # 8: ['']  # 9: []
+
+* **bool() of a ConfigBox raises BoxValueError for text that is neither true nor false**, as configparser does. A typo
+  used to count as True. ``y``, ``yes``, ``t``, ``true``, ``on`` and ``1`` are True, ``n``, ``no``, ``f``, ``false``,
+  ``off``, ``0`` and blank text are False, in any case.
+
+  .. code:: python
+
+      ConfigBox(debug="flase").bool("debug")  # 8: True  # 9: BoxValueError
+
+* **Misspelled options of BoxList, from_yaml and from_toml, and wrong values of box_class and box_duplicates, raise an
+  error.** They were ignored or ended up in the data. Remove arguments that ``from_yaml`` and ``from_toml`` never used.
+  A ``Box`` can't tell a misspelled option from a key, ``Box(frozen_bx=True)`` still stores it.
+
+  .. code:: python
+
+      Box.from_yaml("a: 1", frozen_bx=True)  # 8: {'a': 1}  # 9: TypeError
+      BoxList([{"a": 1}], box_dot=True)  # 8: [{'a': 1, 'box_dot': True}]  # 9: BoxTypeError
+      len(Box(a={}, box_class=dict).a) > 0  # 8: True  # 9: BoxTypeError
+      Box(box_duplicates="Warn")  # 8: {}  # 9: BoxValueError
+
+* **YAML files are written a little differently.** A datetime has a "T", and the anchor of a string is not kept, as
+  those of dicts and lists before. PyYAML writes accents as they are. Long text with a tab or two spaces in a row
+  mostly stays on one line, as a line break could change it. Expect a diff when you save a file again.
+
+  .. code:: python
+
+      Box(t=datetime(2024, 1, 2)).to_yaml()  # 8: 't: 2024-01-02 00:00:00\n'  # 9: 't: 2024-01-02T00:00:00\n'
+      Box.from_yaml("a: &x text\nb: *x\n").to_yaml()  # 8: 'a: &x text\nb: *x\n'  # 9: 'a: text\nb: text\n'
+
+* **python-box[all] and python-box[toml] install tomli-w, no longer toml.** Lists are written over several lines and
+  ``None`` raises ``TypeError``, which the toml package left out. Code that imports ``toml`` itself has to install it.
+
+  .. code:: python
+
+      Box(a=1, b=None).to_toml()  # 8, toml: 'a = 1\n'  # 9: TypeError
+
+All changes
+
+* Adding csv writer options such as delimiter, quoting, fieldnames and extrasaction to BoxList.to_csv(), matching the reader options of BoxList.from_csv(). fieldnames sets the columns and their order (thanks to joy670)
+* Adding Box options, CSV and type names such as "YAML" and "yml" to box_from_string, as box_from_file has them, and adding the function to ``from box import *``
+* Adding parse_float to from_toml(), as tomllib has it, and cls to from_json(), as json has it
+* Adding support for any Mapping, such as MappingProxyType or ChainMap, to ``|``, +, -, ``|=`` and += of a Box
+* Adding keywords to merge_update(), as update() takes them: merge_update(mapping, key=value)
+* Adding [0, 1] indexes to the lists of a frozen Box, as a BoxList has them
+* Adding the "toon" extra, python-box[toon] installs toon-format. It is not part of python-box[all]
+* Adding box.exceptions.BoxNotDictError, raised when from_json and the others of Box find a list, which BoxList can load. It is a BoxError, as before
+* Changing Box to be faster: copy.deepcopy(), merge_update() and + by up to three times, copy(), ``|``, - and slices by up to two times, and building a Box from keys such as "remote-id", "class" and 42 (thanks to lkjsxc). A large ConfigBox, removing all items with popitem(), and a long BoxList with comments no longer take four times as long for twice the data (thanks to leofratu), and deleting a key of a camel_killer_box by its original spelling no longer searches all keys (thanks to linhongyu510)
+* Changing error messages to say more: box_from_file and box_from_string include the message of the parser, number keys in from_msgpack name strict_map_key=False, those of box_recast name the key and no longer quote what is in a dict, list or long text, and a box_dots path without a parent, such as Box({"10.0.0.1": "db"}, box_dots=True), says what is missing and which options help
+* Fixing to_json, to_yaml, to_toml, to_msgpack, to_toon and to_csv emptying or cutting off an existing file when the data can't be converted, for example Box(a=object()).to_json(filename=...) (thanks to tm-droid and Turkish)
+* Fixing "self", "cls" and "_force_unfrozen" not working as keyword keys, unlike dict: Box(self=1), update(self=1) and merge_update(self=1) raised TypeError, and merge_update(_force_unfrozen=True) changed a frozen Box
+* Fixing attributes of keys that are not valid names, such as "user-id": they were missing for keys that default_box creates (thanks to deadmigisnow) or a subclass sets before Box.__init__, after deleting another key with the same attribute, and for keys such as "user[_id]" with camel_killer_box_keep_keys. Assigning to the one of a number key, box.x8080 = "web", raised TypeError
+* Fixing a rejected assignment changing the Box, for example by box_recast: it could take over the attribute of another key, leave empty parents behind or replace a list item
+* Fixing a frozen Box with box_dots and default_box raising BoxError when a dotted key comes before a dict for the same key (thanks to deadmigisnow)
 * Fixing merge_update(), + and += raising AttributeError when merging a dict into a dict subclass kept by box_intact_types. The value is now replaced (thanks to mzmzgithub)
-* Fixing a frozen Box with box_dots and default_box raising BoxError when a dotted key comes before a dict for the same key, e.g. Box({"a.b": 1, "a": {"c": 2}}, frozen_box=True, box_dots=True, default_box=True) (thanks to deadmigisnow)
-* Fixing keys created by default_box (with default_box_create_on_get, or as the parent of a box_dots assignment) not being found as attributes and skipping the box_duplicates check: after box["my-key.x"] = 1, box.my_key was an empty Box (thanks to deadmigisnow)
-* Fixing reading a slice of a BoxList with item comments evaluating index objects twice, which could put comments on the wrong items (thanks to leofratu)
+* Fixing pandas.NA as a key raising TypeError: Box(series.value_counts(dropna=False).to_dict())
+* Fixing some values of default_box_attr raising an error on lookups, such as NumPy arrays and dicts with keys that are not strings, and pop() of a missing key adding keys
+* Fixing ConfigBox int(), float(), bool() and list() raising IndexError or TypeError instead of returning the default when a box_dots path ends at a missing list item or goes on past a value
+* Fixing Box[str, int](...) storing an "__orig_class__" key, fromkeys() raising BoxError for a class that is frozen by its _box_defaults, and BoxList(box_intact_types=[...]) raising TypeError
+* Fixing from_yaml with box_dots, and Box(other, box_dots=True), losing the comments of keys that become a path: "log.level: debug  # for now" keeps its comment at "level"
+* Fixing comments getting lost: of the items of a BoxList that is assigned to a slice, as in rows[1:] = other, and in copies with camel_killer_box or modify_tuples_box. Slicing a BoxList with an index object that changes when it is read no longer puts comments on the wrong items (thanks to leofratu)
 * Fixing BoxList.to_toml() raising AttributeError instead of BoxError when neither tomli-w nor toml is installed (thanks to cosmoh8sgrass)
+* Fixing box_from_file and box_from_string hiding the real error, for example that of box_duplicates="error", and values that YAML can't convert, such as "!!bool x" and the date 2024-02-30, raising KeyError or ValueError. box_from_file and box_from_string now raise BoxError for them, and from_yaml ValueError
+* Fixing JSON, TOML and CSV files that start with a byte order mark (BOM), as some Windows programs write them
+* Fixing to_yaml writing YAML that loads as other data or not at all, for some long or unusual strings and keys, ``>`` blocks with indented lines, comments next to lists, sets and blocks of text, and the same date, set or tuple twice in a Box with comments
+* Fixing to_yaml(ruamel_typ="safe") failing for a Box loaded from YAML with blocks of text or a !!set, and a comment behind the ``|`` or ``>`` of a block, such as "script: |  # run on start", raising AttributeError in from_yaml
+* Fixing two crashes of the compiled wheels, they now raise RecursionError: to_yaml() of a Box with comments and a very deeply nested value kept by box_intact_types, and a box_dots path that starts with "[" in a Box that contains itself under the key ""
+* Fixing to_yaml ignoring a Representer, default_flow_style and default_style in ruamel_attrs. They work again as in Box 7
+* Fixing BoxList.to_list() not converting a Box in a tuple, which to_yaml() of a BoxList could not write, and copy.deepcopy() of a BoxList in another object copying the objects they share twice (thanks to basil-k-aji-dev)
+* Fixing merge_update() and + in the compiled wheels keeping the Box in memory until the garbage collector of Python runs, which could take gigabytes with large values
+* Fixing a Box pickled by Box 7 raising KeyError: 'camel_killer_box_keep_keys' as soon as it is changed
+* Fixing the type stubs rejecting correct code, for example the result of from_json and the operators in a subclass
 
 Behavior changes
 
-* Fixing #423 to_yaml writing tuples, so also the lists of a frozen Box, with a "!!python/tuple" tag that from_yaml could not read when PyYAML is the YAML library. They are now plain sequences as with ruamel.yaml: yaml.load(Box(a=(1,)).to_yaml(), Loader=yaml.FullLoader) now gives {"a": [1]}, previously {"a": (1,)}. Tuples used as keys or held inside other Python objects keep the tag (thanks to Harsh Narain)
-* Fixing to_toml() silently losing None values when the toml package is the writer, as with python-box[all] and python-box[toml]: Box(a=1, n=None).to_toml() now raises TypeError naming the key, the same as with tomli-w, previously it gave "a = 1" without n. A None inside a list was written as the string "None" and now raises too (thanks to Turkish)
+These can change the results of working code. The most important ones are above and in the "Box 9" section of the Major Version Breaking Changes wiki page, with examples.
+
+Copies and operators:
+
+* Changing copies of a Box to have their own lists, as they had their own Boxes. This applies to copy(), Box(other), slices, ``|``, +, -, update(), merge_update() and a BoxList in the data a Box is built from. A Box that you assign, or add with the methods of a BoxList, still shares its lists with yours if both have the same options. If such a Box contains itself, as in a tree whose nodes also have their parent, Box(other), update(), and ``|`` and + with it on the right now raise RecursionError, as to_dict() did before. copy(), slices and operators with it on the left work, the copy contains itself (thanks to ZhenyangZent)
+* Changing box.rows = rows, box["rows"] = rows and setdefault() to only share a BoxList that was made with the options of the Box, or that is empty and was made without any. Other lists are copied, so their items get the options: after box = DDBox() and box.rows = BoxList([{"a": {"b": 1}}]), box["rows[0].a.b"] is now 1, previously it raised BoxKeyError. With box_dots, a key such as "app.yaml" in the items is a path then. setdefault() copied every list before
+* Changing ``box -= other`` to change the Box in place, as ``|=`` and += do. A frozen Box raises BoxError
+* Changing ``-``, slices, ``dict | box`` and dict + box to return the class of the Box itself, as copy() and ``box | dict`` do, previously they returned box_class. That is only the class of nested Boxes
+* Changing box - Box(d) to give the same as box - d: Box({"newKey": 1}, camel_killer_box=True) - Box({"newKey": 1}) is now {}, previously {"new_key": 1}. The same goes for box_dots paths and the case of keys in a ConfigBox
+* Changing ``|``, +, ``|=``, +=, update() and merge_update() with another Box to take over its comments for keys that are new or have none. Those at the start of the document, also directly above its first key, and at its end are not taken over
+* Changing ``*=`` of a BoxList to give every repetition its own Boxes, as * does, and + and * of a BoxList subclass to return that class. A plain list + BoxList still is a plain list
+* Changing copy(), copy.deepcopy(), slices and the operators to make a Box or BoxList of a subclass without calling its ``__init__`` and ``__setitem__``, as copy.copy() does for any object. It has the options and attributes of the original and the items as they are stored, and so have the nested Boxes, which also keep a class of their own. Copies no longer lose the data or raise TypeError if ``__init__`` takes something else first, such as a path, no longer reset keys to its defaults or convert values twice, and are never the same Box for a class with one instance. ``dict | box`` and dict + box have the attributes of the Box too, but share no dict, list or set of them. ``box - other`` still asks the ``__setitem__`` and ``__contains__`` of the class which keys are the same, with a Box that has no attributes. If they need one, such as an index of the keys, the keys are compared as Box does it. pickle still calls ``__setitem__``
+* Changing copies to have the attributes that a subclass or you set without ``_box_internal_attrs`` as well, and those of the nested Boxes. A dict, list or set is only shared if it is listed there and belongs to the Box itself, not to a nested one, otherwise it is copied, and so are those in it. copy.deepcopy() copies all attributes and raises TypeError for one that it can't copy, such as a lock. The value of a functools.cached_property, or one of another package such as Django, is not taken over, but that of Werkzeug is. Names in ``__slots__`` are not taken over either
+* Fixing copies and pickles that differ from the original: they now keep None values that were set on a default_box, a key that has a dot in its name, the key that an attribute stands for if there are several, the attributes of a BoxList, box_namespace=False and the options of a DDBox made with other ones, such as DDBox({"a.b": 1}, box_dots=False). pickle of a BoxList subclass raises TypeError for an attribute it can't store, such as a lock
+* Fixing box_recast running again on values it already converted, in copies, operators, update() and merge_update(). Each value is now converted once, so b | {} equals b
+* Fixing ``|`` and + changing their left operand when a box_dots path goes through a list or an object such as a UserDict: ``box | {"servers[0].port": 2}`` changed box too
+* Changing box_dots paths that end in a UserDict or another container that Box doesn't convert: a Box is stored there as it is, also by merge_update() and +, and a BoxList as a copy with the options of the Box, also by update() and ``|``. box[path] = value still stores both as they are
+* Fixing ``box.nested |= {...}`` and += replacing the nested Box with a copy, other references to it now stay part of the Box as with dict. The same goes for the items of a BoxList
+* Fixing merge_update() and + raising BoxKeyError for a box_dots path in a nested dict: Box({"a": {"b": {"x": 1}}}, box_dots=True) + {"a": {"b.c": 1}} now gives {"a": {"b": {"x": 1, "c": 1}}}
+* Fixing subtraction looking at the values on the right: box - {"a": None} now removes "a" with default_box too, and a path such as {"a.b": 1} removes only what it leads to. Subtracting anything that is not a mapping, and pop() with too many arguments, raises BoxTypeError, previously BoxError
+* Fixing subtracting from a frozen Box leaving the nested Boxes of the result mutable (thanks to Ishaan Harish)
+* Fixing subtraction and slices of a Box losing comments and internal attributes. Of a class with its own __getitem__ they hold the stored values, as copy() does
+* Fixing BoxList + and * raising BoxTypeError for objects that have these operators themselves, such as a NumPy array. They work again as in Box 7
+
+Missing keys and default_box:
+
+* Changing writes to the default of a missing box_dots path to create the path, as the chained form does: after box["a.b"].c = 1 a DDBox is now {"a": {"b": {"c": 1}}}, previously it stayed empty. Reading such a path still adds nothing
+* Changing default_box_create_on_get with box_dots to also store the default for get("a.b") and getattr, as box["a.b"] does
+* Changing lookups of a missing box_dots path with a dict as default_box_attr to go through the defaults of the parents: with default_box_attr={"stats": {"hits": 0}}, box["user.stats.hits"] is now 0, previously the whole default
+* Changing writes to a missing box_dots path with a dict as default_box_attr to give the parents their defaults, as the chained form does: with default_box_attr={"stats": {"hits": 0, "miss": 0}}, box["user.stats.hits"] = 5 now also stores "miss", previously only {"user": {"stats": {"hits": 5}}}. The data a Box is made from stays as it is. A path that goes on below a default such as None or 0 keeps that value, as it does for a stored one: box["user.stats.hits.max"] = 5 is stored in "stats" under the key "hits.max"
+* Changing a dict or list returned by a default_box_attr function to be converted like every other value: with default_box_attr=lambda: {"a": 1}, box.x.a is now 1, previously box.x was a plain dict
+* Changing missing keys named "shape" and "getdoc" in IPython and Jupyter to return the default as in a script, previously they were None. With default_box_create_on_get they still are
+* Fixing an assignment into a nested dict of a default_box_attr dict being lost: with default_box_attr={"stats": {"hits": 0}}, box.user.stats.hits += 1 now creates "user"
+* Fixing default_box ignoring box_class and the other options for missing keys, previously box.a.b could raise BoxKeyError
+* Fixing default_box hiding an AttributeError raised in a property of a subclass, and returning a default for an attribute in _box_internal_attrs that isn't set. Both now raise BoxKeyError
+* Fixing lookups changing a frozen Box with default_box_create_on_get, and so its hash. The default is no longer stored in it
+* Fixing box_namespace missing the parent keys of Boxes in nested lists, and holding keys as they were before camel_killer_box renamed them
+
+Paths with box_dots:
+
+* Changing a box_dots path that goes on past text, bytes or a tuple to be a missing key, as past a number: Box(a="text", box_dots=True)["a.b"] now raises BoxKeyError and a DDBox returns its default, previously both raised TypeError (thanks to Ishaan Harish). A path that goes on in a list without an index, such as "rows.x", still raises TypeError
+* Changing a repeated key with box_dots to keep only the last value, as without box_dots: Box([("a", {"x": 1}), ("a", {"y": 2})], box_dots=True) is now {"a": {"y": 2}}, previously the dicts were merged. Dotted keys such as "a.x" still merge with "a"
+* Changing box_dots_exclude to also keep keys with a "[", if it matches the whole key: box_dots_exclude=r"v1.*" now keeps "v1.0[beta]", previously it was always a path. "v1" still allows the path "v1[0]"
+* Fixing the paths of keys(dotted=True) and items(dotted=True) not being those that box[path] takes. Int keys are now listed: Box({"ports": {80: "http"}}, box_dots=True).keys(dotted=True) gives ["ports.80"], previously ["ports"] (thanks to Daniil Pak and laoyuansu). A value that no path reaches is listed with the key it is in
+* Fixing box_dots paths that go through a list not reaching int keys: with {"l": [{5: "x"}]}, box["l[0].5"] = "y" now changes the key 5, previously it added a second key "5" (thanks to Daniil Pak)
+* Fixing in, get(), pop() and setdefault() not following box_dots paths into a dict kept by box_intact_types, while box["a.b"] did
+* Fixing box_dots losing keys when a path and a dict for the same parent are in the data: Box({"a.b.c": 1, "a": {"b": {"d": 2}}}, box_dots=True, default_box=True) now gives {"a": {"b": {"c": 1, "d": 2}}}, previously {"a": {"b": {"d": 2}}}
+* Fixing box_dots writing to the nested value when the Box has the whole key, such as "log.db", which reading returns. The key itself is now written
+* Fixing box_dots with default_box replacing a list, tuple, date or set in a list when a path goes on below it: box["rows[0].x"] = 5 now raises TypeError. Only None, numbers and strings still make way
+* Fixing box_dots paths through a list in a frozen Box and through tuples converted by modify_tuples_box, they raised BoxError or were stored as a literal key
+* Fixing unusual box_dots paths such as "a.--5" raising ValueError, also from in and get(), and "l[0]..a" being the same as "l[0].a". They are now looked up like other keys
+
+Keys and attributes:
+
+* Changing camel_killer_box to add no underscore after a separator: "Content-Type" is now stored as "content-type", previously "content-_type". box["Content-Type"] works as before, but is not found in a Box pickled by an earlier version
+* Changing the attribute of keys with other characters on both sides to have no underscore at the end: "[DEFAULT]" is now box.DEFAULT, previously ``box.DEFAULT_``. box_duplicates now also reports it next to "DEFAULT"
+* Changing every error raised by a box_recast type or function to BoxValueError, with the original error as its cause: Box(a=None, box_recast={"a": int}) previously raised TypeError
+* Changing box_duplicates "error" and "warn" to report keys of one dict that camel_killer_box turns into the same key, such as {"fooBar": 1, "foo_bar": 2}, previously the last one replaced the others silently. Other values than "ignore", "warn" and "error" raise BoxValueError
+* Changing BoxList to raise BoxTypeError for unknown options, BoxList([{"a": 1}], box_dot=True) previously added "box_dot" to every dict in the list
 * Fixing attribute assignment changing another key than attribute access reads: with Box({"user_id": 1, "user-id": 20}), box.user_id = 5 now sets "user_id", previously it changed "user-id" (thanks to 404rez)
-* Fixing ConfigBox attributes of keys that are not valid names only being found in the exact case: ConfigBox({"max-retries": 3}).MAX_RETRIES is 3 again as in Box 7, previously it raised BoxKeyError, .int("MAX_RETRIES", 9) returned 9 and box.MAX_RETRIES = 5 added a second key (thanks to juno-kyojin)
-* Fixing ConfigBox.list() failing when the value already is a list or tuple, it now returns a copy as a list. An empty string or "[]" now gives [], previously [""], and other values raise BoxTypeError (thanks to baimo)
-* Fixing ConfigBox merge_update() and + renaming and moving keys before the values are merged: merging {"New": 2, "EXISTING": 3} into ConfigBox(Existing=1) now gives the order New, EXISTING, previously EXISTING, New. A rejected value or option no longer renames keys (thanks to Zaid Abu Baker)
-* Fixing a Box built from or updated with another Box changing the options of that Box's BoxLists: after Box(other), a box_dots path such as other["rows[0].a"] raised TypeError. A BoxList with other options than the Box it is put in is now copied, previously both Boxes shared it (thanks to ZhenyangZent)
-* Fixing #428 sets and bytearrays in a frozen Box or BoxList staying mutable, which also made it unhashable. They are now stored as frozenset and bytes, also inside tuples, the same as lists become tuples: type(Box(a={1}, frozen_box=True).a) is now frozenset, previously set. Types in box_intact_types stay as they are, and to_yaml writes a frozenset the same as a set (thanks to Abdullah Zia)
-* Fixing subtracting from a frozen Box leaving the nested Boxes of the result mutable, so it could not be hashed: (Box({"a": {"x": 1}}, frozen_box=True) - {}).a.x = 2 now raises BoxError (thanks to Ishaan Harish)
-* Fixing keys(dotted=True) and items(dotted=True) leaving out int keys that box_dots paths reach: Box({"ports": {80: "http"}}, box_dots=True).keys(dotted=True) now gives ["ports.80"], previously ["ports"] (thanks to Daniil Pak)
-* Fixing box_dots paths that go through a list not reaching int keys: with {"l": [{5: "x"}]}, box["l[0].5"] = "y" now changes the key 5, previously it added a second key "5", and reading it raised BoxKeyError (thanks to Daniil Pak)
-* Fixing SBox and DDBox not protecting the method names that Box protects, such as merge_update, set_comment and to_msgpack: setting one as an attribute now raises BoxKeyError, previously it stored a key that attribute access could not reach (thanks to Karim Masmoudi)
-* Fixing from_toml("") and from_toon("") raising BoxError, they now return an empty Box, so an empty Box survives a round trip (thanks to Leon Saier)
+* Fixing SBox and DDBox not protecting the method names that Box protects, such as merge_update: setting one as an attribute now raises BoxKeyError, previously it stored a key that attribute access could not reach (thanks to Karim Masmoudi)
+* Fixing box_recast to a Box subclass storing a plain Box, and box_recast not finding CamelCase keys by their stored name: Box({"IdNum": "5"}, camel_killer_box=True, box_recast={"id_num": int}) now gives {"id_num": 5}, previously {"id_num": "5"}
+* Fixing camel_killer_box naming members of a (str, Enum) class by the name of the member: Level.LOW = "low" is now stored as "low", previously "level.low"
+* Fixing attributes of some keys with non-ASCII letters, such as "µ", not being found in source code, where Python normalizes names
+* Fixing box.box being the package instead of its module box.py: box.box.BoxList and box.box.ConfigBox no longer exist, use box.BoxList and box.ConfigBox. box.box.Box and ``from box.box import Box`` work as before
+
+ConfigBox:
+
+* Changing bool() and getboolean() to raise BoxValueError, a ValueError, for text that is neither true nor false, as configparser does. Before, "disabled" and a misspelled "flase" were True. Blank text is now False, as empty text is
+* Changing ConfigBox to match the keys of box_recast in any case: ConfigBox({"PORT": "80"}, box_recast={"port": int}) is now {"PORT": 80}, previously "80"
+* Changing ConfigBox with box_dots to merge a dict into the parent that a dotted key created in another case: ConfigBox({"srv.x": 1, "SRV": {"y": 2}}, box_dots=True, default_box=True) is now {"SRV": {"x": 1, "y": 2}}, previously srv.x was lost
+* Changing the ConfigBox helpers such as int() and getboolean() to return an explicit None default for a missing key: box.int("port", None) previously raised BoxKeyError
+* Fixing ConfigBox bool(), int(), float() and list() converting a method when the key is missing: ConfigBox().bool("update") was True and now raises BoxKeyError
+* Fixing ConfigBox attributes of keys that are not valid names only being found in the exact case: ConfigBox({"max-retries": 3}).MAX_RETRIES is 3 again as in Box 7, previously it raised BoxKeyError (thanks to juno-kyojin)
+* Fixing ConfigBox.list() failing when the value already is a list or tuple, it now returns a copy as a list. An empty string or "[]" now gives [], previously [""], and "cam[0], cam[1]" keeps its last bracket. Other values raise BoxTypeError (thanks to baimo)
+* Fixing ConfigBox merge_update() and + renaming and moving keys before the values are merged: merging {"New": 2, "EXISTING": 3} into ConfigBox(Existing=1) now gives the order New, EXISTING, previously EXISTING, New (thanks to Zaid Abu Baker)
+
+Frozen Boxes, tuples and box_intact_types:
+
+* Changing a Box that isn't frozen to unfreeze the Boxes in lists it gets from a frozen one: b = Box(Box(l=[{"x": 1}], frozen_box=True)); b.l[0].x = 2 now works, previously it raised BoxError. b.l stays a tuple
+* Changing lists to leave types in box_intact_types alone, as Box does with a direct value. Previously a Box in a list took over default_box, box_dots and the other options of the outer Box
+* Changing modify_tuples_box to keep the type of namedtuples and convert their contents: Box(p=Point({"a": 1}, 2), modify_tuples_box=True).p.x is now a Box, previously p was a plain tuple. box_dots paths such as "p[0]" don't go through a namedtuple. Tuples in lists are converted too, and a list in such a tuple is now a BoxList, previously it became a tuple
+* Fixing #428 sets and bytearrays in a frozen Box or BoxList staying mutable, which also made it unhashable. They are now stored as frozenset and bytes, also inside tuples, the same as lists become tuples: type(Box(a={1}, frozen_box=True).a) is now frozenset, previously set. Types in box_intact_types stay as they are (thanks to Abdullah Zia)
+* Fixing a dotted path in the data of a new Box changing a frozen Box that box_intact_types keeps as it is, it now raises BoxError
+* Fixing merge_update() on a frozen Box only raising once it stores something. An empty update now raises BoxError too, as with update()
+* Fixing frozen Box + dict storing lists as BoxList where ``|``, dict + Box and the constructor store tuples, so equal data did not compare equal
+* Fixing box_intact_types being ignored in the lists of a frozen Box, in tuples with modify_tuples_box, for a dict or list as default_box_attr, and by box_merge_lists="merge" (thanks to basil-k-aji-dev)
+* Fixing to_dict() turning namedtuples into plain tuples, they are kept again as in Box 7. to_yaml still writes them as sequences
+
+Subclasses:
+
+* Changing nested Boxes to use the _box_defaults of their box_class unless the option was passed: Box(a={"b": {"c": 1}}, box_class=DDBox).a["b.c"] is 1 again as in Box 7, previously the nested DDBox had box_dots and default_box turned off
+* Changing box_class to raise BoxTypeError for a class that is not a subclass of Box. Previously box_class=dict wrote the Box options into the nested dicts. Use box_intact_types=(dict,) to keep dicts as they are
+* Changing _box_internal_attrs to add to the names of the parent classes, previously they replaced them. A single name can be a string
+* Changing assignment to and deletion of attributes of a subclass to use its descriptors and functools.cached_property, as for properties. Previously the value was stored as a key that attribute access never read. A plain class attribute still hides a key of the same name
+* Changing pop() to look whether the key is in the Box first, as get() does. A subclass that finds keys in another spelling in its ``__getitem__`` needs a ``__contains__`` that does too
+* Changing StrictBox with camel_killer_box and box_dots to let setattr(box, "CamelCase.field", 4) change an existing field, previously it raised BoxKeyError
+* Fixing a class that always returns the same Box losing its comments when it is called again. If several keys have the same attribute, the attribute now also stays with the same key
+* Fixing a passed box_class being ignored below the lists of a frozen Box, if that class has another box_class in its _box_defaults
+* Fixing _box_defaults of a second base class being ignored, class Both(ConfigBox, DDBox) now has the options of DDBox
+
+Files and formats:
+
+* Changing python-box[all] and python-box[toml] to install tomli-w, previously the old toml package, which is still used when tomli-w is missing
+* Changing from_yaml with ruamel.yaml, and from_toml, to raise TypeError for unknown arguments, previously they were ignored. Loader, which only PyYAML uses, is still accepted with ruamel.yaml
+* Changing the error for a missing file, or a missing folder when saving, to a box.exceptions.BoxFileNotFoundError in every format. It is both a BoxError and a FileNotFoundError, previously from_json raised FileNotFoundError and the others BoxError. Use str(error) for the message, args[0] is the error number
+* Changing from_yaml to raise BoxError once the aliases in a document add more than a million items, as every alias becomes a copy and a text of 300 bytes could take all memory. max_alias_items changes the limit, None turns it off. Mappings that are used as keys count as well. "Data From Outside" in the README has more about data you don't trust
+* Changing to_yaml to write every datetime with a "T" between date and time: 2024-01-02T03:04:05+00:00, previously 2024-01-02 03:04:05+00:00. Subclasses of datetime are written the same way, and NaT of pandas as null
+* Changing to_yaml with PyYAML to write accents and other scripts as they are, as ruamel.yaml does: "name: é", previously ``name: "\xE9"``. allow_unicode=False still escapes them
+* Changing to_toml() to raise TypeError for the values and keys TOML has no type for, whichever package writes it. The toml package left out None (thanks to Turkish) and wrote sets, bytes and paths as something else. A time with a time zone raises ValueError
+* Changing BoxList.to_json(multiline=True) to raise BoxError together with indent, previously it wrote text that from_json can't read
+* Fixing to_toml() losing or changing data when the toml package is the writer, such as dicts in the lists of a frozen Box and blocks of text from YAML
+* Fixing from_toml(), box_from_file() and to_toml() ignoring encoding and errors for TOML files
+* Fixing Box.from_toml(""), Box.from_toon("") and from_yaml("") of Box and BoxList raising BoxError, they now return an empty Box or BoxList (thanks to Leon Saier and Saifullah Fayyaz)
 * Fixing BoxList.from_toml() accepting a value that is not a list: BoxList.from_toml('toml = "hi"') now raises BoxError, previously it returned BoxList(["h", "i"]) (thanks to cosmoh8sgrass)
+* Fixing #423 to_yaml with PyYAML writing tuples, so also the lists of a frozen Box, with a "!!python/tuple" tag that from_yaml could not read. They are now plain sequences as with ruamel.yaml. Tuples used as keys keep the tag (thanks to Harsh Narain)
+* Fixing from_yaml(ruamel_typ="safe") ending the process, instead of raising RecursionError, for a document that is nested thousands of levels deep when ruamel.yaml.clib is installed
+* Fixing from_yaml with ruamel.yaml giving its own types for timestamps, "!!str 8080" and a plain "=". They are now datetime and str, as with PyYAML
+* Fixing to_yaml writing the wrong value when strings from two YAML documents have the same anchor name. The anchors of strings are now dropped, as those of dicts, lists and numbers already were
+* Fixing BoxList.from_yaml losing the data of a "<<" merge key when its anchor is in a nested list
+* Fixing from_yaml losing comments and blank lines or putting them on the wrong key, for example next to aliases, empty values, blocks of text and nested lists
+* Fixing to_yaml changing the text of comments: "#cloud-config", "## Title ##" and the indentation in commented-out lines are now written as they were read. get_comment returns the text with its indentation
+* Fixing BoxList.to_csv() writing "Box({...})" for dicts inside the lists of a frozen Box, they are now written as plain dicts
+* Fixing the compiled wheels rejecting arguments that the pure Python version takes, such as bytes in from_json
+
+Version 8.3.2
+-------------
+
+* Changing keys named "__array__", "__array_interface__", "__array_struct__" and "__cuda_array_interface__" to only be found by item access such as box["__array__"], not as attributes, which NumPy reserves for its own use. Updating is recommended if you pass Boxes with data from an untrusted source to NumPy
+* Fixing from_yaml with ruamel_typ="safe", "base" or "unsafe" crashing the Python interpreter (segmentation fault) for data that is nested too deep, if ruamel.yaml.clib is installed, as it is together with ruamel.yaml 0.18 and older. It now raises RecursionError. An anchor name that is used twice now gives a ReusedAnchorWarning there too, as without ruamel.yaml.clib, previously ComposerError
+
+Version 8.3.1
+-------------
+
+* Fixing from_yaml crashing the Python interpreter (segmentation fault) in the compiled wheels for a YAML alias that points to a container it is in, such as ``&x [1, *x]`` or ``&x {a: {b: *x}}``. Loading YAML from an untrusted source could be used to stop the process. Aliases to the direct container load as before Box 8, longer loops raise RecursionError
+* Fixing other data that contains itself or is nested too deep crashing the compiled wheels the same way: constructors, keys(dotted=True), ``-``, merge_update() with box_merge_lists="merge", hash() and dotted keys with thousands of parts. They now raise RecursionError, as the pure Python version does
+* Changing how deep data can be nested in the compiled wheels to a few hundred levels (about 250 on Python 3.11 and 330 on later versions), close to the pure Python version. Deeper data raises RecursionError, it could crash the interpreter in threads with a stack of 2 MB or less
+* Fixing writing below thousands of missing keys of a default_box crashing the compiled wheels
+* Fixing a list that contains itself in a frozen Box using up all memory on Python 3.15, also without compiled code. It now raises RecursionError
+* Fixing hash() of a frozen BoxList that contains itself crashing the same way, it now raises BoxTypeError
 
 Version 8.3.0
 -------------

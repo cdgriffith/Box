@@ -24,6 +24,7 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Python :: Implementation :: PyPy",
     "Development Status :: 5 - Production/Stable",
     "Natural Language :: English",
     "Intended Audience :: Developers",
@@ -31,6 +32,7 @@ classifiers = [
     "Topic :: Utilities",
     "Topic :: Software Development",
     "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
 ]
 
 [project.urls]
@@ -39,13 +41,14 @@ Changelog = "https://github.com/cdgriffith/Box/blob/master/CHANGES.rst"
 Issues = "https://github.com/cdgriffith/Box/issues"
 
 [project.optional-dependencies]
-all = ["ruamel.yaml>=0.19.1", "toml", "msgpack"]
+all = ["ruamel.yaml>=0.19.1", "tomli-w", "msgpack"]
 yaml = ["ruamel.yaml>=0.19.1"]
 "ruamel.yaml" = ["ruamel.yaml>=0.19.1"]
 PyYAML = ["PyYAML"]
 tomli = ["tomli-w"]
-toml = ["toml"]
+toml = ["tomli-w"]
 msgpack = ["msgpack"]
+toon = ["toon-format"]
 
 [tool.setuptools]
 packages = ["box"]
@@ -64,7 +67,9 @@ test = [
     "msgpack>=1.2.4",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "PyYAML>=6.0.3",
     "ruamel.yaml>=0.19.1",
+    "toml>=0.10.2",
     "tomli-w>=1.2.0",
     "toon-format>=1.2.0",
     "types-PyYAML>=6.0.12.20261103",
@@ -114,7 +119,10 @@ before-build = "pip install 'Cython==3.3.1' 'setuptools==84.2.1' 'wheel==0.48.0'
 build-frontend = { name = "build", args = ["--no-isolation"] }
 build-verbosity = 1
 test-groups = ["test"]
-test-command = "pytest {package}/test -vv"
+# Copied to a folder without box in it. The tests import what is next to them, so with {package}/test they would test
+# the source files and not the wheel
+test-sources = ["test", "README.rst", "pyproject.toml", ".claude"]
+test-command = "pytest test -vv"
 
 [tool.coverage.report]
 omit = [
@@ -128,22 +136,9 @@ omit = [
 ]
 exclude_lines = [
     "pragma: no cover",
-    "raise err",
     "except ImportError",
-    "yaml = none",
-    'raise BoxError\("_box_config key must exist',
-    "raise err",
-    "if \"box_class\" in self.__dict__:",
-    'raise BoxError\(f"File',
-    "except OSError",
-    'raise BoxError\(f"{filename}',
-    'item._box_config["__box_heritage"] = \(\)',
-    'raise BoxKeyError\(err',
-    "(.*)is unavailable on this system",
-    "def to_",
-    "def from_",
-    "warnings.warn",
-    "@classmethod",
+    # Raised when the package for a format isn't installed
+    "is unavailable on this system",
     "no package is available to open it",
 ]
 

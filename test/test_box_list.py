@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # Test files gathered from json.org and yaml.org
 
+import copy
 import csv
 import json
 import operator
@@ -783,11 +784,11 @@ for call in (
         base3.a.append(Box(default_box=False))
         base3.a.append(BoxList(default_box=False))
 
-        for item in base3.a:
-            if isinstance(item, Box):
-                assert item._box_config["default_box"] is True
-            elif isinstance(item, BoxList):
-                assert item.box_options["default_box"] is True
+        # Intact types are left alone, in a list as well
+        assert base3.a.box_options["default_box"] is True
+        for item in base3.a[:2]:
+            assert item._box_config["default_box"] is False
+        assert base3.a[2].box_options["default_box"] is False
 
     def test_no_recursion_errors(self):
         a = Box({"list_of_dicts": [[{"example1": 1}]]})
@@ -1049,3 +1050,28 @@ def test_reinitialize_from_self():
     value.__init__(value)
     assert value.to_list() == [{"a": 1}]
     assert isinstance(value[0], Box)
+
+
+def test_deepcopy_shares_memo_with_the_other_copied_objects():
+    class Thing:
+        pass
+
+    thing = Thing()
+    copied, other = copy.deepcopy((BoxList([thing]), thing))
+    assert copied[0] is not thing
+    assert copied[0] is other
+
+
+def test_to_list_converts_boxes_inside_tuples():
+    data = BoxList([(Box(a=1), BoxList([Box(b=2)]))])
+    out = data.to_list()
+    assert out == [({"a": 1}, [{"b": 2}])]
+    assert type(out[0]) is tuple
+    assert type(out[0][0]) is dict
+    assert type(out[0][1]) is list
+    assert type(out[0][1][0]) is dict
+
+
+def test_to_yaml_with_boxes_inside_tuples():
+    data = BoxList([(Box(a=1),)])
+    assert BoxList.from_yaml(data.to_yaml()) == [[{"a": 1}]]
