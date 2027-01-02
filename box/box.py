@@ -2235,7 +2235,8 @@ class Box(dict):
                     **self.__box_config(extra_namespace=stored_key),
                 )
             else:
-                value = box.BoxList(value, **self.__box_config(extra_namespace=stored_key))
+                options = self.__box_config(extra_namespace=stored_key)
+                value = create(box.BoxList, value, options) if _COMPILED else box.BoxList(value, **options)
         elif isinstance(value, box.BoxList):
             own, options = self.__box_config(extra_namespace=stored_key), value.box_options
             unused = not list.__len__(value) and "box_namespace" not in options

@@ -102,3 +102,13 @@ def nested(depth):
 def test_recursion_limit(call):
     with pytest.raises(RecursionError):
         call()
+
+
+@pytest.mark.skipif(sys.implementation.name == "pypy", reason="PyPy limits the stack, not the number of calls")
+def test_lists_in_dicts_count_as_levels_too():
+    """They take as much of the stack, which Windows has little of"""
+    data: dict = {}
+    for _ in range(300):
+        data = {"a": [data]}
+    with pytest.raises(RecursionError):
+        Box(data)
