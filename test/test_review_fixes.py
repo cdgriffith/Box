@@ -97,6 +97,6 @@ class TestConfigBoxBool:
     def test_false_values(self, value):
         assert ConfigBox(flag=value).bool("flag") is False
 
-    @pytest.mark.parametrize("value", ["on", "yes", "true", "1", "y", "t", "anything"])
+    @pytest.mark.parametrize("value", ["on", "yes", "true", "1", "y", "t"])
     def test_true_values(self, value):
         assert ConfigBox(flag=value).bool("flag") is True

@@ -4,6 +4,7 @@
 
 import sys
 import types
+from datetime import time, timezone
 
 import pytest
 
@@ -24,10 +25,20 @@ def fake_ipython(monkeypatch):
 
 class TestBoxPaths:
     def test_ipython_probes_are_not_defaulted(self, fake_ipython):
-        b = Box(default_box=True)
+        b = Box(default_box=True, default_box_create_on_get=True)
         assert b.getdoc is None
         assert b.shape is None
+        assert b == {}
         assert b.other == Box()
+        assert b == {"other": {}}
+
+    def test_ipython_names_are_normal_keys_if_lookups_store_nothing(self, fake_ipython):
+        b = Box({"model": {}}, default_box=True)
+        assert b.getdoc == b["shape"] == b.get("shape") == b.pop("shape") == Box()
+        assert b == {"model": {}}
+        b.model.shape.width = 3
+        assert b == {"model": {"shape": {"width": 3}}}
+        assert Box(default_box=True, default_box_attr=0).shape == 0
 
     def test_ipython_installed_but_not_running(self, fake_ipython, monkeypatch):
         monkeypatch.setattr(fake_ipython, "get_ipython", lambda: None)
@@ -81,7 +92,7 @@ class TestBoxPaths:
         assert b.to_dict() == {"new": {"key": 1}}
 
     def test_dotted_set_without_parent(self):
-        with pytest.raises(BoxKeyError, match="has no attribute a"):
+        with pytest.raises(BoxKeyError, match="There is no 'a' to store 'a.b' in"):
             Box(box_dots=True)["a.b"] = 1
 
     def test_dotted_paths_through_non_containers(self):
@@ -110,7 +121,7 @@ class TestBoxPaths:
 
     def test_merge_update_too_many_arguments(self):
         with pytest.raises(BoxTypeError, match="at most 1 argument"):
-            Box().merge_update({"a": 1}, b=2)
+            Box().merge_update({"a": 1}, {"b": 2})
 
     def test_setdefault_with_list_path(self):
         b = Box({"a": [1, 2]}, box_dots=True)
@@ -164,7 +175,7 @@ class TestBoxListPaths:
 
     def test_dotted_delete_into_non_container(self):
         bl = BoxList([5], box_dots=True)
-        with pytest.raises(TypeError):
+        with pytest.raises(BoxKeyError):
             del bl["[0].x"]
         assert bl == [5]
 
@@ -307,15 +318,31 @@ class TestConverterPaths:
         assert "a" in converters._to_yaml({"a": 1}, ruamel_typ="base")
 
     def test_toml_package_writer(self, monkeypatch, tmp_path):
-        written = []
+        class TomlEncoder:
+            def __init__(self):
+                self.dump_funcs = {int: str}
+
+            def dump_list(self, values):
+                return "[" + ", ".join(self.dump_value(value) for value in values) + "]"
+
+            def dump_value(self, value):
+                raise AssertionError("only the package's own types reach dump_funcs")
+
         fake_toml = types.ModuleType("toml")
-        fake_toml.dump = lambda obj, f: written.append(obj) or f.write("a = 1\n")  # ty: ignore[missing-attribute]
-        fake_toml.dumps = lambda obj: "a = 1\n"  # ty: ignore[missing-attribute]
+        fake_toml.TomlEncoder = TomlEncoder  # ty: ignore[missing-attribute]
+        fake_toml.dumps = lambda obj, encoder: "".join(  # ty: ignore[missing-attribute]
+            f"{key} = {encoder.dump_value(value)}\n" for key, value in obj.items()
+        )
         monkeypatch.setattr(converters, "toml_write_library", fake_toml)
         path = tmp_path / "out.toml"
-        converters._to_toml({"a": 1}, filename=path)
-        assert path.read_text() == "a = 1\n"
-        assert written == [{"a": 1}]
+        converters._to_toml({"a": 1, "b": "x", "c": [{"d": (2,)}], "e": [{"f": {}}]}, filename=path)
+        assert path.read_text() == 'a = 1\nb = "x"\nc = [{"d" = [2]}]\ne = [{"f" = {}}]\n'
+        with pytest.raises(BoxError, match="tomli-w"):
+            converters._to_toml({"a": {"b\n": 1}})
+        with pytest.raises(TypeError, match="not TOML serializable"):
+            converters._to_toml({"a": object()})
+        with pytest.raises(ValueError, match="offset times"):
+            converters._to_toml({"a": time(tzinfo=timezone.utc)})
 
 
 class TestFromFilePaths:

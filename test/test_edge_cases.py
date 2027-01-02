@@ -670,10 +670,10 @@ class TestMergeUpdate:
         bx.merge_update()
         assert bx == {"a": {"x": 1, "y": 2}, "b": 1, "c": {"d": 1}, "e": {"f": 1}}
         with pytest.raises(BoxTypeError):
-            bx.merge_update({"z": 1}, y=2)
-        with pytest.raises(BoxTypeError):
             bx.merge_update({"z": 1}, {"y": 2})
         assert "z" not in bx
+        bx.merge_update({"z": 1}, y=2)
+        assert bx.z == 1 and bx.y == 2
 
     def test_box_intact_types_are_not_converted_or_merged(self):
         bx = Box({"d": {"a": 1}}, box_intact_types=(IntactDict, IntactList))

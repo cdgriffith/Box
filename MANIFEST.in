@@ -2,10 +2,9 @@ include LICENSE
 include AUTHORS.rst
 include CHANGES.rst
 include box/py.typed
-include box/*.c
-include box/*.so
-include box/*.pyd
 include box/*.pyi
+# Left by a Cython build, compiled wheels get their extension modules from setuptools
+global-exclude *.c *.so *.pyd
 include test/__init__.py
 include test/common.py
 include test/data/*.csv

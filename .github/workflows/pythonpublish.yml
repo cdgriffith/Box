@@ -13,6 +13,25 @@ on:
 permissions: {}
 
 jobs:
+  # A release can point at any commit, so make sure it is the one that was reviewed
+  check-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: The tag is the version of the package and its commit is on master
+      env:
+        TAG: ${{ github.event.release.tag_name }}
+      run: |
+        grep -qxF "__version__ = \"$TAG\"" box/__init__.py
+        git merge-base --is-ancestor HEAD origin/master
+
   build-generic:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -46,6 +65,14 @@ jobs:
         name: dist-generic
         path: dist/*
         if-no-files-found: error
+
+    # No other job installs the pure Python wheel, which is what PyPy, Alpine and ARM Linux users get
+    - name: Test the wheel
+      run: |
+        uv sync --frozen --group test --no-install-project
+        uv pip install dist/*.whl
+        mv box box-source
+        uv run --no-sync pytest test/
 
   build-cython:
     strategy:
@@ -117,7 +144,7 @@ jobs:
 
   # Publishes only after every build succeeds, so a release is never left half uploaded
   publish:
-    needs: [ build-generic, build-cython, build-cython-manylinux ]
+    needs: [ check-release, build-generic, build-cython, build-cython-manylinux ]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

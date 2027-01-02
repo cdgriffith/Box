@@ -1,8 +1,35 @@
 # -*- coding: utf-8 -*-
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
+from types import FunctionType
 from typing import Any
+
+import pytest
+
+from box import Box
+
+# Box only ships pure Python to PyPy, where compiled code can't pass on a RecursionError and ends the process
+compiled_pypy = sys.implementation.name == "pypy" and not isinstance(Box.to_dict, FunctionType)
+needs_recursion_error = pytest.mark.skipif(compiled_pypy, reason="PyPy crashes on a RecursionError in compiled code")
+
+
+class MissingTime(datetime):
+    """What pandas.NaT is to Box: a datetime that equals nothing and has no date"""
+
+    def __eq__(self, other):
+        return False
+
+    def __ne__(self, other):
+        return True
+
+    def __hash__(self):
+        return 0
+
+    def isoformat(self, *args, **kwargs):
+        return "NaT"
+
 
 PY3 = sys.version_info >= (3, 0)
 

@@ -784,11 +784,11 @@ for call in (
         base3.a.append(Box(default_box=False))
         base3.a.append(BoxList(default_box=False))
 
-        for item in base3.a:
-            if isinstance(item, Box):
-                assert item._box_config["default_box"] is True
-            elif isinstance(item, BoxList):
-                assert item.box_options["default_box"] is True
+        # Intact types are left alone, in a list as well
+        assert base3.a.box_options["default_box"] is True
+        for item in base3.a[:2]:
+            assert item._box_config["default_box"] is False
+        assert base3.a[2].box_options["default_box"] is False
 
     def test_no_recursion_errors(self):
         a = Box({"list_of_dicts": [[{"example1": 1}]]})

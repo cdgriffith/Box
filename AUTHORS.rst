@@ -178,3 +178,4 @@ Suggestions and bug reporting:
 - laoyuansu
 - basil-k-aji-dev
 - linhongyu510
+- Saifullah Fayyaz (SaifullahFayyaz12300)

@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(gh api *-X*)",
+      "Bash(gh api *--method*)",
+      "Bash(gh api * -f*)",
+      "Bash(gh api -f*)",
+      "Bash(gh api * -F*)",
+      "Bash(gh api -F*)",
+      "Bash(gh api *--field*)",
+      "Bash(gh api *--raw-field*)",
+      "Bash(gh api *--input*)",
+      "Bash(gh api graphql:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh pr close:*)",
+      "Bash(gh pr comment:*)",
+      "Bash(gh pr edit:*)",
+      "Bash(gh pr review:*)",
+      "Bash(gh issue:*)",
+      "Bash(gh release:*)",
+      "Bash(gh workflow:*)",
+      "Bash(gh run rerun:*)",
+      "Bash(gh secret:*)",
+      "Bash(gh repo edit:*)",
+      "Bash(gh repo delete:*)",
+      "Bash(git push:*)",
+      "Bash(git -* push)",
+      "Bash(git -* push *)"
+    ]
+  }
+}

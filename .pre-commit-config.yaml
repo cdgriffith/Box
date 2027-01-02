@@ -1,6 +1,6 @@
 repos:
 - repo: https://github.com/pre-commit/pre-commit-hooks
-  rev: v6.0.0
+  rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
   hooks:
     # Identify invalid files
     - id: check-ast
@@ -27,7 +27,7 @@ repos:
       exclude: ^test/data/.+
 
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.17.3
+  rev: 25bcf95026b96e2dd3c0aec3090c3d6ef6ca2e6c  # frozen: v0.17.3
   hooks:
     - id: ruff-check
       args: [--fix]
@@ -49,7 +49,7 @@ repos:
       pass_filenames: false
 
 - repo: https://github.com/pre-commit/mirrors-mypy
-  rev: 'v2.4.1'
+  rev: ad26ebfa797fcb9b8f83275937c1c1d6e126719c  # frozen: v2.4.1
   hooks:
     - id: mypy
       types: [python]

@@ -19,7 +19,7 @@ import pytest
 from ruamel.yaml import YAML
 
 from box import Box, BoxError, BoxKeyError, BoxList, ConfigBox, DDBox, SBox
-from box.box import _camel_killer, _get_dot_paths, _recursive_tuples  # type: ignore
+from box.box import _camel_killer, _recursive_tuples  # type: ignore
 from box.converters import BOX_PARAMETERS
 from box.exceptions import BoxWarning
 from test.common import (
@@ -188,7 +188,7 @@ class TestBox:
 
     def test_recursive_tuples(self):
         out = _recursive_tuples(
-            ({"test": "a"}, ({"second": "b"}, {"third": "c"}, ("fourth",))), dict, recreate_tuples=True
+            ({"test": "a"}, ({"second": "b"}, {"third": "c"}, ("fourth",))), Box, recreate_tuples=True
         )
         assert isinstance(out, tuple)
         assert isinstance(out[0], dict)
@@ -512,17 +512,7 @@ class TestBox:
         assert a["x.y"] == 10
 
         a["lists"] = [[[{"test": "here"}], {1, 2}], (4, 5)]
-        assert list(_get_dot_paths(a)) == [
-            "x",
-            "x.y",
-            "lists",
-            "lists[0]",
-            "lists[0][0]",
-            "lists[0][0][0]",
-            "lists[0][0][0].test",
-            "lists[0][1]",
-            "lists[1]",
-        ]
+        assert a.keys(dotted=True) == ["lists[0][0][0].test", "lists[0][1]", "lists[1]", "x.y"]
 
         t = Box({"a": 1}, default_box=True, box_dots=True, default_box_none_transform=False)
         assert t.setdefault("b", [1, 2]) == [1, 2]
@@ -1417,12 +1407,12 @@ a.b: c
         b["$OhNo!"] = 3
         c = Box(notThief=1, sortaThief=0, reallyAThief=True, camel_killer_box=True, conversion_box=False)
         del b.not_thief
-        del b._oh_no_
+        del b.oh_no
         del b.really_a_thief
         with pytest.raises(KeyError):
             del b.really_a_thief
         with pytest.raises(KeyError):
-            del b._oh_no_
+            del b.oh_no
 
         del c.not_thief
         del c.really_a_thief
@@ -1960,6 +1950,15 @@ a.b: c
         assert bx2._box_config["box_namespace"] is False
         assert bx2["x"]._box_config["box_namespace"] is False
 
+    def test_box_namespace_has_the_stored_keys(self):
+        bx = Box(default_box=True, box_dots=True, camel_killer_box=True)
+        bx.userInfo.homeAddress.city = "x"
+        bx["appName.fullName"] = {}
+        bx.update(Box(rowList=[{}]))
+        assert bx.user_info.home_address._box_config["box_namespace"] == ("user_info", "home_address")
+        assert bx.app_name.full_name._box_config["box_namespace"] == ("app_name", "full_name")
+        assert bx.row_list[0]._box_config["box_namespace"] == ("row_list",)
+
     def test_union_frozen_box(self):
         my_box = Box(a=5, frozen_box=True)
 
@@ -2461,11 +2460,12 @@ class TestCreateOnSetWithoutCreateOnGet:
         b["a.b.c"] = 1
         b.d.e = 2
         assert b.to_dict() == {"a": {"b": {"c": 1}}, "d": {"e": 2}}
-        # dotted lookups stay ephemeral and never create a literal dotted key
+        # dotted lookups stay ephemeral, writing to one creates the path and never a literal dotted key
         c = b["z.y"]
+        assert b.to_dict() == {"a": {"b": {"c": 1}}, "d": {"e": 2}}
         c.k = 1
         assert "z.y" not in b.keys()
-        assert b.to_dict() == {"a": {"b": {"c": 1}}, "d": {"e": 2}}
+        assert b.to_dict() == {"a": {"b": {"c": 1}}, "d": {"e": 2}, "z": {"y": {"k": 1}}}
 
     def test_conversion_box_alias_registered(self):
         b = _no_create_box()

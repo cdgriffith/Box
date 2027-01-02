@@ -204,3 +204,5 @@ class TestPyYamlTuples:
         shared = (1, 2)
         box_list = BoxList([shared, shared, {shared: "c"}])
         assert yaml.load(box_list.to_yaml(), Loader=yaml.FullLoader)[2] == {shared: "c"}
+        intact = Box(a={shared: shared}, box_intact_types=(dict,))
+        assert yaml.load(intact.to_yaml(), Loader=yaml.FullLoader) == {"a": {shared: shared}}

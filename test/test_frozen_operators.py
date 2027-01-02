@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 
 from box import Box, BoxError, ConfigBox
+from box.box import _FORCE_UNFROZEN  # ty: ignore[missing-module-member]
 
 
 @pytest.mark.parametrize("frozen", [False, True])
@@ -38,7 +39,7 @@ def test_frozen_addition_applies_recast_once_and_restores_freeze_on_error():
     with pytest.raises(BoxError):
         result.value = 3
     with pytest.raises(BoxError):
-        original.merge_update({"value": "invalid"}, _force_unfrozen=True)
+        original.merge_update({"value": "invalid"}, _force_unfrozen=_FORCE_UNFROZEN)
     with pytest.raises(BoxError):
         original.new_value = 1
 
@@ -53,11 +54,11 @@ def test_frozen_addition_replaces_recast_dictionaries_with_box_dots():
 
 def test_forced_merge_restores_permission_after_reentrant_recast():
     def recast(value):
-        original.merge_update({"marker": True}, _force_unfrozen=True)
+        original.merge_update({"marker": True}, _force_unfrozen=_FORCE_UNFROZEN)
         return int(value)
 
     original = Box(frozen_box=True, box_recast={"value": recast})
-    original.merge_update({"value": "1", "after": 2}, _force_unfrozen=True)
+    original.merge_update({"value": "1", "after": 2}, _force_unfrozen=_FORCE_UNFROZEN)
     assert original.to_dict() == {"marker": True, "value": 1, "after": 2}
     assert "__force_unfrozen" not in original._box_config
     with pytest.raises(BoxError):
