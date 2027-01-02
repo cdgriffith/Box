@@ -1060,3 +1060,18 @@ def test_deepcopy_shares_memo_with_the_other_copied_objects():
     copied, other = copy.deepcopy((BoxList([thing]), thing))
     assert copied[0] is not thing
     assert copied[0] is other
+
+
+def test_to_list_converts_boxes_inside_tuples():
+    data = BoxList([(Box(a=1), BoxList([Box(b=2)]))])
+    out = data.to_list()
+    assert out == [({"a": 1}, [{"b": 2}])]
+    assert type(out[0]) is tuple
+    assert type(out[0][0]) is dict
+    assert type(out[0][1]) is list
+    assert type(out[0][1][0]) is dict
+
+
+def test_to_yaml_with_boxes_inside_tuples():
+    data = BoxList([(Box(a=1),)])
+    assert BoxList.from_yaml(data.to_yaml()) == [[{"a": 1}]]

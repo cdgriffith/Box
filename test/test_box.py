@@ -152,6 +152,18 @@ class TestBox:
         assert "big_camel" not in bx1
         assert len(bx1.keys()) == 0
 
+    def test_camel_killer_delete_without_scanning(self):
+        class NoIterationBox(Box):
+            def __iter__(self):
+                raise AssertionError("deleting a key should not iterate over unrelated keys")
+
+        bx = NoIterationBox({"FirstKey": 1, "LastKey": 2}, camel_killer_box=True)
+        del bx["LastKey"]
+        assert "last_key" not in bx
+        assert bx.first_key == 1
+        with pytest.raises(BoxKeyError, match="MissingKey"):
+            del bx["MissingKey"]
+
     def test_camel_killer_contains_get_pop_setdefault(self):
         # __getitem__ accepts the original CamelCase spelling, so the
         # membership-based dict methods must accept it too.
@@ -1773,6 +1785,12 @@ a.b: c
 
         out2 = BoxList.from_yaml("---")
         assert out2 == BoxList()
+
+        assert Box.from_yaml("") == Box()
+        assert BoxList.from_yaml("") == BoxList()
+
+        with pytest.raises(BoxError, match="requires a string or filename"):
+            Box.from_yaml()
 
     def test_setdefault_simple(self):
         box = Box({"a": 1})
