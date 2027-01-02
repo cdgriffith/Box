@@ -385,7 +385,7 @@ def _load_yaml(
                 data = yaml.load(f, **kwargs)
             else:
                 raise BoxError(MISSING_PARSER_ERROR)
-    elif yaml_string:
+    elif yaml_string is not None:
         if ruamel_available:
             yaml_loader = YAML(typ=ruamel_typ)
             for attr, value in ruamel_attrs.items():

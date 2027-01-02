@@ -1144,12 +1144,10 @@ class Box(dict):
                 children = child.__dots_int_key(children)
             if hasattr(child, "__delitem__"):
                 return child.__delitem__(children)
-        if key not in self.keys() and self.__camel_destructive():
-            if isinstance(key, str):
-                for each_key in self:
-                    if _camel_killer(key) == each_key:
-                        key = each_key
-                        break
+        if key not in self.keys() and self.__camel_destructive() and isinstance(key, str):
+            converted = _camel_killer(key)
+            if converted in self.keys():
+                key = converted
         try:
             super().__delitem__(key)
         except KeyError as err:

@@ -385,3 +385,14 @@ class TestFromFilePaths:
     def test_box_from_string_unknown_type(self):
         with pytest.raises(BoxError, match="Unsupported"):
             box_from_string("a", string_type="xml")
+
+
+def test_pyyaml_writes_a_tuple_that_is_used_twice(monkeypatch):
+    """As a value it becomes a list, as a key it has to stay a tuple"""
+    yaml = pytest.importorskip("yaml")
+    monkeypatch.setattr(converters, "ruamel_available", False)
+    shared = (1, 2)
+    text = converters._to_yaml({"a": shared, "b": shared})
+    assert yaml.safe_load(text) == {"a": [1, 2], "b": [1, 2]}
+    text = converters._to_yaml({"a": shared, "b": {shared: 1}})
+    assert yaml.load(text, Loader=yaml.UnsafeLoader) == {"a": shared, "b": {shared: 1}}

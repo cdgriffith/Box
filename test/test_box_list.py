@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # Test files gathered from json.org and yaml.org
 
+import copy
 import csv
 import json
 import operator
@@ -1049,3 +1050,28 @@ def test_reinitialize_from_self():
     value.__init__(value)
     assert value.to_list() == [{"a": 1}]
     assert isinstance(value[0], Box)
+
+
+def test_deepcopy_shares_memo_with_the_other_copied_objects():
+    class Thing:
+        pass
+
+    thing = Thing()
+    copied, other = copy.deepcopy((BoxList([thing]), thing))
+    assert copied[0] is not thing
+    assert copied[0] is other
+
+
+def test_to_list_converts_boxes_inside_tuples():
+    data = BoxList([(Box(a=1), BoxList([Box(b=2)]))])
+    out = data.to_list()
+    assert out == [({"a": 1}, [{"b": 2}])]
+    assert type(out[0]) is tuple
+    assert type(out[0][0]) is dict
+    assert type(out[0][1]) is list
+    assert type(out[0][1][0]) is dict
+
+
+def test_to_yaml_with_boxes_inside_tuples():
+    data = BoxList([(Box(a=1),)])
+    assert BoxList.from_yaml(data.to_yaml()) == [[{"a": 1}]]
