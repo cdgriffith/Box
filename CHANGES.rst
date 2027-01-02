@@ -15,6 +15,7 @@ Version 8.4.0
 * Fixing keys created by default_box (with default_box_create_on_get, or as the parent of a box_dots assignment) not being found as attributes and skipping the box_duplicates check: after box["my-key.x"] = 1, box.my_key was an empty Box (thanks to deadmigisnow)
 * Fixing reading a slice of a BoxList with item comments evaluating index objects twice, which could put comments on the wrong items (thanks to leofratu)
 * Fixing BoxList.to_toml() raising AttributeError instead of BoxError when neither tomli-w nor toml is installed (thanks to cosmoh8sgrass)
+* Fixing copy.deepcopy() of a BoxList inside another object copying the objects it shares with that object twice, for example copy.deepcopy((box_list, box_list[0])) gave two copies of the item (thanks to basil-k-aji-dev)
 * Fixing BoxList.to_list() leaving Boxes and BoxLists inside tuples, which made BoxList.to_yaml() raise RepresenterError: BoxList([(Box(a=1),)]).to_yaml() now works (thanks to basil-k-aji-dev)
 
 Behavior changes

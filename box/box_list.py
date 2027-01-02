@@ -459,7 +459,7 @@ class BoxList(list):
     def __deepcopy__(self, memo=None):
         options: dict[str, Any] = {**self.box_options, "frozen_box": False}
         out = self.__class__(**options)
-        memo = memo or {}
+        memo = memo if memo is not None else {}
         memo[id(self)] = out
         items = [copy.deepcopy(k, memo=memo) for k in self]
         # Filling through __init__ applies the options (frozen included) to the copied items
