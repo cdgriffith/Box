@@ -20,6 +20,7 @@ Version 8.4.0
 
 Behavior changes
 
+* Fixing box_intact_types being ignored for the items of lists in a frozen Box, and of tuples with modify_tuples_box: Box(a=[OrderedDict(x=1)], box_intact_types=(OrderedDict,), frozen_box=True).a[0] is now an OrderedDict, previously a Box. As with intact types at the top level, a frozen Box that keeps an unhashable item is no longer hashable (thanks to basil-k-aji-dev)
 * Fixing BoxList.to_list() returning the Boxes inside a tuple unconverted: the tuples are now converted the same way Box.to_dict() does it, so a namedtuple in a BoxList becomes a plain tuple in to_list() (thanks to basil-k-aji-dev)
 * Fixing #423 to_yaml writing tuples, so also the lists of a frozen Box, with a "!!python/tuple" tag that from_yaml could not read when PyYAML is the YAML library. They are now plain sequences as with ruamel.yaml: yaml.load(Box(a=(1,)).to_yaml(), Loader=yaml.FullLoader) now gives {"a": [1]}, previously {"a": (1,)}. Tuples used as keys or held inside other Python objects keep the tag (thanks to Harsh Narain)
 * Fixing to_toml() silently losing None values when the toml package is the writer, as with python-box[all] and python-box[toml]: Box(a=1, n=None).to_toml() now raises TypeError naming the key, the same as with tomli-w, previously it gave "a = 1" without n. A None inside a list was written as the string "None" and now raises too (thanks to Turkish)
