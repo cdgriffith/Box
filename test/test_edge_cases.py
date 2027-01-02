@@ -9,6 +9,7 @@ import copy
 import json
 import math
 import pickle
+import re
 import warnings
 
 import pytest
@@ -286,6 +287,58 @@ class TestBoxDots:
         with pytest.raises(BoxError):
             Box({"a": 1}).keys(dotted=True)
 
+    def test_keys_dotted_include_int_keys(self):
+        data = {
+            "ports": {80: {"name": "http"}, 443: "https", -1: "none"},
+            "l": [{5: "x"}, {6: {}}],
+            1: {"a": 2},
+            7: "top",
+        }
+        for frozen in (False, True):
+            bx = Box(data, box_dots=True, frozen_box=frozen)
+            items = bx.items(dotted=True)
+            assert dict(items) == {
+                "ports.80.name": "http",
+                "ports.443": "https",
+                "ports.-1": "none",
+                "l[0].5": "x",
+                "l[1].6": {},
+                "1.a": 2,
+                7: "top",
+            }
+            assert [key for key, _ in items] == bx.keys(dotted=True)
+            for key, value in items:
+                assert key in bx, key
+                assert bx[key] == value
+
+    def test_keys_dotted_int_and_str_key_of_the_same_value(self):
+        # The str key wins on lookup (#123), so the path is listed once and with its value
+        bx = Box({"a": {2: "int", "2": "str"}}, box_dots=True)
+        assert bx.items(dotted=True) == [("a.2", "str")]
+
+    @pytest.mark.parametrize("frozen", [False, True])
+    def test_dotted_items_skip_shadowed_integer_paths(self, frozen):
+        data = {
+            1: {"old": 1},
+            "1": {"new": 2},
+            "ports": {80: {"name": "http"}, "80": "redirect"},
+            "rows": [{2: ["old"], "2": {"value": 3}}],
+        }
+        bx = Box(data, box_dots=True, frozen_box=frozen)
+
+        # Only the top-level integer key can be looked up without converting it to a string.
+        assert dict(bx.items(dotted=True)) == {
+            1: {"old": 1},
+            "1.new": 2,
+            "ports.80": "redirect",
+            "rows[0].2.value": 3,
+        }
+        assert bx.ports[80].name == "http"
+
+    def test_keys_dotted_leave_out_keys_no_path_reaches(self):
+        bx = Box({"a": {None: 1, True: 2, (1, 2): 3, 1.5: 4, "b": 5}}, box_dots=True)
+        assert bx.items(dotted=True) == [("a.b", 5)]
+
     def test_keys_dotted_go_through_frozen_lists(self):
         data = {"a": {"b": 1, "c": [1, {"d": 2}, [3, {"f": 4}], []]}, "e": [], "g": (5, {"h": 6})}
         thawed = Box(data, box_dots=True)
@@ -460,6 +513,18 @@ class TestConversionBox:
         assert bx.to_dict() == {"describe": 1, "label": 2}
         assert bx.describe() == "method"
 
+    @pytest.mark.parametrize("box_class", [SBox, DDBox])
+    def test_shorthand_box_protects_the_same_names_as_box(self, box_class):
+        names = ["merge_update", "get_comment", "set_comment", "del_comment"]
+        names += ["to_msgpack", "from_msgpack", "to_toon", "from_toon"]
+        for name in names:
+            bx = box_class()
+            with pytest.raises(BoxKeyError, match="protected"):
+                setattr(bx, name, 1)
+            with pytest.raises(BoxKeyError, match="protected"):
+                delattr(bx, name)
+            assert bx.to_dict() == {}
+
 
 class TestFrozen:
     def test_hash_equality_and_unhashable_mutable(self):
@@ -605,10 +670,10 @@ class TestMergeUpdate:
         bx.merge_update()
         assert bx == {"a": {"x": 1, "y": 2}, "b": 1, "c": {"d": 1}, "e": {"f": 1}}
         with pytest.raises(BoxTypeError):
-            bx.merge_update({"z": 1}, y=2)
-        with pytest.raises(BoxTypeError):
             bx.merge_update({"z": 1}, {"y": 2})
         assert "z" not in bx
+        bx.merge_update({"z": 1}, y=2)
+        assert bx.z == 1 and bx.y == 2
 
     def test_box_intact_types_are_not_converted_or_merged(self):
         bx = Box({"d": {"a": 1}}, box_intact_types=(IntactDict, IntactList))
@@ -617,6 +682,26 @@ class TestMergeUpdate:
         assert type(bx.l) is IntactList and type(bx.l[0]) is dict
         bx.merge_update({"l": IntactList([{"y": 1}])}, box_merge_lists="extend")
         assert type(bx.l) is IntactList and bx.l == [{"y": 1}]
+
+    def test_box_merge_update_replaces_existing_intact_dict(self):
+        orig = IntactDict(x=1)
+        bx = Box({"a": orig}, box_intact_types=(IntactDict,))
+        bx.merge_update({"a": {"y": 2}})
+        assert isinstance(bx.a, Box) and bx.a == {"y": 2}
+        assert orig == {"x": 1}
+
+        bx2 = Box({"a": IntactDict(x=1)}, box_intact_types=(IntactDict,))
+        merged = bx2 + {"a": {"y": 2}}
+        assert isinstance(merged.a, Box) and merged.a == {"y": 2}
+
+        cb = ConfigBox({"a": IntactDict(x=1)}, box_intact_types=(IntactDict,))
+        cb.merge_update({"a": {"y": 2}})
+        assert isinstance(cb.a, Box) and cb.a == {"y": 2}
+
+        bx3 = Box({"a": IntactDict(x=1)}, box_intact_types=(IntactDict,))
+        incoming = IntactDict(z=3)
+        bx3.merge_update({"a": incoming})
+        assert type(bx3.a) is IntactDict and bx3.a is incoming
 
 
 class TestOperators:
@@ -723,6 +808,14 @@ class TestConverters:
         with pytest.raises(TypeError):
             Box(a=None).to_toml()
 
+    @pytest.mark.parametrize(
+        ("data", "path"),
+        [({"n": None}, "n"), ({"t": {"x": None}}, "t.x"), ({"l": [1, None]}, "l[1]")],
+    )
+    def test_to_toml_none_names_the_key(self, data, path):
+        with pytest.raises(TypeError, match=re.escape(path)):
+            Box(data).to_toml()
+
     def test_msgpack_roundtrip_including_bytes_and_boxlist(self, tmp_path):
         data = {"b": b"\x00\x01", "u": "ключ", "n": None, "f": 1.5, "l": [{"a": [1, {"b": True}]}], "e": {}}
         bx = Box(data)
@@ -748,6 +841,32 @@ class TestConverters:
         assert BoxList.from_toon(bl.to_toon()) == bl
         with pytest.raises(BoxError):
             BoxList.from_toon(bx.to_toon())
+
+    @pytest.mark.parametrize("name", ["to_json", "to_yaml", "to_toml", "to_msgpack"])
+    @pytest.mark.parametrize("box", [Box(a=1, b=object()), BoxList([{"a": 1, "b": object()}])], ids=["Box", "BoxList"])
+    def test_failed_conversion_leaves_the_file_alone(self, name, box, tmp_path):
+        existing = tmp_path / "existing"
+        existing.write_bytes(b"old content")
+        for path in (existing, tmp_path / "new"):
+            with pytest.raises(Exception, match="(?i)serializ|represent"):
+                getattr(box, name)(filename=path)
+        assert existing.read_bytes() == b"old content"
+        assert not (tmp_path / "new").exists()
+
+    @pytest.mark.parametrize(
+        ("name", "options"),
+        [("to_json", {}), ("to_json", {"multiline": True}), ("to_yaml", {}), ("to_toon", {}), ("to_csv", {})],
+    )
+    def test_failed_encoding_leaves_the_file_alone(self, name, options, tmp_path):
+        rows = BoxList([{"a": "ключ"}])
+        rows.set_comment(0, "комментарий")  # ruamel escapes the values, not the comments
+        existing = tmp_path / "existing"
+        existing.write_bytes(b"old content")
+        for path in (existing, tmp_path / "new"):
+            with pytest.raises(UnicodeEncodeError):
+                getattr(rows, name)(filename=path, encoding="ascii", **options)
+        assert existing.read_bytes() == b"old content"
+        assert not (tmp_path / "new").exists()
 
     def test_csv_roundtrip_quoting_unicode_and_errors(self, tmp_path):
         rows = BoxList([{"a": "x,y", "b": 'say "hi"', "c": "line\nbreak"}, {"a": "ключ", "b": "", "c": "1"}])
@@ -1063,3 +1182,30 @@ class TestDictCompat:
         assert (1, 2) in bx and None in bx and 1.5 in bx
         assert bx[(1, 2)] == "t" and bx[None] == "n"
         assert "a.b" not in Box({"a": 1}, box_dots=True)
+
+    def test_frozen_box_freezes_sets_and_bytearrays(self):
+        bx = Box(
+            {"a": {1, 2}, "c": bytearray(b"x"), "l": [{3}, bytearray(b"y")], "n": {"s": {4}}},
+            frozen_box=True,
+        )
+        assert bx.a == frozenset({1, 2}) and type(bx.a) is frozenset
+        assert bx.c == b"x" and type(bx.c) is bytes
+        assert bx.l == (frozenset({3}), b"y")
+        assert bx.n.s == frozenset({4})
+        hash(bx)
+        bl = BoxList([{1}, bytearray(b"x")], frozen_box=True)
+        assert bl == [frozenset({1}), b"x"]
+        hash(bl)
+        # Unfrozen boxes keep the original mutable types.
+        plain = Box({"a": {1}, "c": bytearray(b"x")})
+        assert type(plain.a) is set and type(plain.c) is bytearray
+        # box_intact_types still wins over freezing, everywhere.
+        intact = Box(
+            {"a": {1}, "c": bytearray(b"x"), "l": [{2}, bytearray(b"y")]},
+            frozen_box=True,
+            box_intact_types=(set, bytearray),
+        )
+        assert type(intact.a) is set and type(intact.c) is bytearray
+        assert [type(x) for x in intact.l] == [set, bytearray]
+        intact_list = BoxList([{1}, bytearray(b"x")], frozen_box=True, box_intact_types=(set, bytearray))
+        assert [type(x) for x in intact_list] == [set, bytearray]

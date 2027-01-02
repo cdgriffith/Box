@@ -5,7 +5,8 @@ from typing import Any
 
 import pytest
 
-from box import Box, ConfigBox
+from box import Box, BoxKeyError, ConfigBox
+from box.exceptions import BoxValueError
 from test.common import test_dict
 
 
@@ -117,3 +118,58 @@ def test_camel_killer_box_rejected_value_keeps_the_comment():
         box["PORT"] = "x"
     assert box.to_dict() == {"port": 1}
     assert box.get_comment("port") == {"eol": "note"}
+
+
+def test_list_accepts_an_existing_list_or_tuple():
+    # A config loaded from YAML/JSON already holds a list, not a string to split.
+    cns = ConfigBox({"hosts": ["a", "b"], "ports": ("80", "443"), "empty": []})
+    assert cns.list("hosts") == ["a", "b"]
+    assert cns.list("ports", mod=int) == [80, 443]
+    assert cns.list("empty") == []
+
+    # The result is a copy, mutating it does not change the box.
+    hosts = cns.list("hosts")
+    hosts.append("c")
+    assert cns.hosts == ["a", "b"]
+
+
+@pytest.mark.parametrize("value", ["", "[]", " [ ] "])
+def test_list_of_an_empty_string_is_empty(value):
+    assert ConfigBox({"hosts": value}).list("hosts") == []
+
+
+@pytest.mark.parametrize("value", [1, 1.5, True, None, {"a": 1}])
+def test_list_rejects_a_non_list_scalar(value):
+    from box.exceptions import BoxTypeError
+
+    with pytest.raises(BoxTypeError):
+        ConfigBox({"hosts": value}).list("hosts")
+
+
+@pytest.mark.parametrize("options", [{}, {"default_box": True}, {"box_dots": True}])
+@pytest.mark.parametrize("name", ["int", "float", "bool", "list", "getint", "getfloat", "getboolean"])
+def test_none_as_a_default(name, options):
+    box = ConfigBox({"port": "1", "n": {}}, **options)
+    method = getattr(box, name)
+    assert method("missing", None) is method("missing", default=None) is method("n.missing", None) is None
+    assert method("PORT", None) == method("port")
+    if not options.get("default_box"):
+        with pytest.raises(BoxKeyError):
+            method("missing")
+
+
+def test_bool_of_unknown_text():
+    box = ConfigBox(typo="flase", word="disabled", number="0.0")
+    for key in box:
+        for method in (box.bool, box.getboolean):
+            with pytest.raises(BoxValueError, match="Not a boolean"):
+                method(key)
+            with pytest.raises(ValueError):  # the default is for missing keys
+                method(key, True)
+
+
+def test_bool_of_known_text_and_other_values():
+    true = ConfigBox(dict(enumerate(["y", "yes", "t", "True", " ON ", "1", 2, [0]])))
+    assert all(true.bool(key) is True for key in true)
+    false = ConfigBox(dict(enumerate(["n", "no", "f", "FALSE", "off", " 0", "", "  ", 0, None, []])))
+    assert all(false.bool(key) is False for key in false)

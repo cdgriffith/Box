@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from box import BoxList
+from box import BoxError, BoxList
 
 
 @pytest.mark.parametrize("data", [[], [{"a": 1}], [{"a": 1}, {"b": 2}], [None, False, 3, "café\u2028text"]])
@@ -61,3 +61,14 @@ def test_default_json_array_behavior():
     values = BoxList([{"a": 1}, {"b": 2}])
     assert json.loads(values.to_json()) == values.to_list()
     assert BoxList.from_json(values.to_json()) == values
+
+
+@pytest.mark.parametrize("indent", [0, 2, "\t"])
+def test_multiline_and_indent(tmp_path, indent):
+    """from_json can't read items that take more than one line"""
+    path = tmp_path / "values.jsonl"
+    for filename in (None, path):
+        with pytest.raises(BoxError, match="indent"):
+            BoxList([{"a": 1}]).to_json(filename=filename, multiline=True, indent=indent)
+    assert not path.exists()
+    assert BoxList([{"a": 1}]).to_json(multiline=True, indent=None) == '{"a": 1}'

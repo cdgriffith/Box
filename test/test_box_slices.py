@@ -49,7 +49,7 @@ def test_slice_keeps_explicit_none_with_default_box(frozen):
 
 
 @pytest.mark.parametrize("frozen", [False, True])
-def test_slice_recasts_selected_values_once(frozen):
+def test_slice_does_not_recast_selected_values_again(frozen):
     calls = []
 
     def recast(value):
@@ -61,8 +61,8 @@ def test_slice_recasts_selected_values_once(frozen):
 
     result = source[:1]
 
-    assert result.tag == "value!!"
-    assert calls == ["value!"]
+    assert result.tag == "value!"
+    assert calls == []
     assert source.tag == "value!"
 
 

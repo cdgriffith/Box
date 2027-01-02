@@ -6,7 +6,7 @@ from box.box_list import BoxList as BoxList
 
 def box_from_file(
     file: str | PathLike,
-    file_type: str = ...,
+    file_type: str | None = ...,
     encoding: str = ...,
     errors: str = ...,
     **kwargs: Any,
@@ -14,4 +14,5 @@ def box_from_file(
 def box_from_string(
     content: str,
     string_type: str = ...,
+    **kwargs: Any,
 ) -> Box | BoxList: ...

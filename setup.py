@@ -25,7 +25,9 @@ except ImportError:
 else:
     ext_modules = cythonize(
         [str(file.relative_to(root)) for file in (root / "box").glob("*.py") if file.name not in NOT_COMPILED],
-        compiler_directives={"language_level": 3},
+        # Cython enforces annotations at run time and rejects subclasses, so a compiled Box.from_json would
+        # refuse the bytes and str subclasses the pure Python version takes
+        compiler_directives={"language_level": 3, "annotation_typing": False},
     )
 
 setup(ext_modules=ext_modules)

@@ -54,6 +54,10 @@ jobs:
         run: uv sync --python "$PYTHON_PATH" --group test --no-install-project
       - name: Require 100% line and branch coverage
         run: uv run --no-sync pytest --cov=box --cov-branch --cov-report=term-missing --cov-fail-under=100 test/
+      - name: Test with the C parser that ruamel.yaml uses if ruamel.yaml.clib is installed, as versions before 0.19 did
+        run: |
+          uv pip install "ruamel.yaml==0.18.16" "ruamel.yaml.clib==0.2.15"
+          uv run --no-sync pytest test/
 
   typecheck:
     runs-on: ubuntu-latest

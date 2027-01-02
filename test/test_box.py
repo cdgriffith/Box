@@ -8,6 +8,7 @@ import pickle
 import platform
 import shutil
 import warnings
+from collections import OrderedDict
 from collections.abc import Mapping
 from io import StringIO
 from multiprocessing import Queue
@@ -18,7 +19,7 @@ import pytest
 from ruamel.yaml import YAML
 
 from box import Box, BoxError, BoxKeyError, BoxList, ConfigBox, DDBox, SBox
-from box.box import _camel_killer, _get_dot_paths, _recursive_tuples  # type: ignore
+from box.box import _camel_killer, _recursive_tuples  # type: ignore
 from box.converters import BOX_PARAMETERS
 from box.exceptions import BoxWarning
 from test.common import (
@@ -93,11 +94,34 @@ class TestBox:
         del bx["a b"]
         assert bx.a_b == 2
 
+    def test_attribute_assignment_prefers_exact_key_over_conversion_alias(self):
+        bx = Box({"user_id": 1, "user-id": 20})
+        bx.user_id += 1
+        assert bx.user_id == 2
+        assert bx["user-id"] == 20
+
+    def test_attribute_assignment_uses_alias_without_exact_key(self):
+        bx = Box({"user-id": 1})
+        bx.user_id += 1
+        assert bx.to_dict() == {"user-id": 2}
+
     def test_safe_attrs(self):
         assert Box()._safe_attr("BAD!KEY!1") == "BAD_KEY_1"
         assert Box(camel_killer_box=True)._safe_attr("BAD!KEY!2") == "bad_key_2"
         assert Box()._safe_attr((5, 6, 7)) == "x5_6_7"
         assert Box()._safe_attr(356) == "x356"
+
+    def test_safe_attrs_without_copying_config(self):
+        class Config(dict):
+            def copy(self):
+                pytest.fail("Converting a key should not copy the Box configuration")
+
+        bx = Box(box_safe_prefix="key_")
+        bx._box_config = Config(bx._box_config)
+        assert bx._safe_attr("remote-id") == "remote_id"
+        assert bx._safe_attr(42) == "key_42"
+        assert bx._safe_attr("3-D") == "key_3_D"
+        assert bx._safe_attr("class") == "key_class"
 
     def test_camel_killer(self):
         assert _camel_killer("CamelCase") == "camel_case"
@@ -129,6 +153,18 @@ class TestBox:
         assert "big_camel" not in bx1
         assert len(bx1.keys()) == 0
 
+    def test_camel_killer_delete_without_scanning(self):
+        class NoIterationBox(Box):
+            def __iter__(self):
+                raise AssertionError("deleting a key should not iterate over unrelated keys")
+
+        bx = NoIterationBox({"FirstKey": 1, "LastKey": 2}, camel_killer_box=True)
+        del bx["LastKey"]
+        assert "last_key" not in bx
+        assert bx.first_key == 1
+        with pytest.raises(BoxKeyError, match="MissingKey"):
+            del bx["MissingKey"]
+
     def test_camel_killer_contains_get_pop_setdefault(self):
         # __getitem__ accepts the original CamelCase spelling, so the
         # membership-based dict methods must accept it too.
@@ -152,7 +188,7 @@ class TestBox:
 
     def test_recursive_tuples(self):
         out = _recursive_tuples(
-            ({"test": "a"}, ({"second": "b"}, {"third": "c"}, ("fourth",))), dict, recreate_tuples=True
+            ({"test": "a"}, ({"second": "b"}, {"third": "c"}, ("fourth",))), Box, recreate_tuples=True
         )
         assert isinstance(out, tuple)
         assert isinstance(out[0], dict)
@@ -476,17 +512,7 @@ class TestBox:
         assert a["x.y"] == 10
 
         a["lists"] = [[[{"test": "here"}], {1, 2}], (4, 5)]
-        assert list(_get_dot_paths(a)) == [
-            "x",
-            "x.y",
-            "lists",
-            "lists[0]",
-            "lists[0][0]",
-            "lists[0][0][0]",
-            "lists[0][0][0].test",
-            "lists[0][1]",
-            "lists[1]",
-        ]
+        assert a.keys(dotted=True) == ["lists[0][0][0].test", "lists[0][1]", "lists[1]", "x.y"]
 
         t = Box({"a": 1}, default_box=True, box_dots=True, default_box_none_transform=False)
         assert t.setdefault("b", [1, 2]) == [1, 2]
@@ -1381,12 +1407,12 @@ a.b: c
         b["$OhNo!"] = 3
         c = Box(notThief=1, sortaThief=0, reallyAThief=True, camel_killer_box=True, conversion_box=False)
         del b.not_thief
-        del b._oh_no_
+        del b.oh_no
         del b.really_a_thief
         with pytest.raises(KeyError):
             del b.really_a_thief
         with pytest.raises(KeyError):
-            del b._oh_no_
+            del b.oh_no
 
         del c.not_thief
         del c.really_a_thief
@@ -1751,6 +1777,12 @@ a.b: c
         out2 = BoxList.from_yaml("---")
         assert out2 == BoxList()
 
+        assert Box.from_yaml("") == Box()
+        assert BoxList.from_yaml("") == BoxList()
+
+        with pytest.raises(BoxError, match="requires a string or filename"):
+            Box.from_yaml()
+
     def test_setdefault_simple(self):
         box = Box({"a": 1})
         box.setdefault("b", 2)
@@ -1918,6 +1950,15 @@ a.b: c
         assert bx2._box_config["box_namespace"] is False
         assert bx2["x"]._box_config["box_namespace"] is False
 
+    def test_box_namespace_has_the_stored_keys(self):
+        bx = Box(default_box=True, box_dots=True, camel_killer_box=True)
+        bx.userInfo.homeAddress.city = "x"
+        bx["appName.fullName"] = {}
+        bx.update(Box(rowList=[{}]))
+        assert bx.user_info.home_address._box_config["box_namespace"] == ("user_info", "home_address")
+        assert bx.app_name.full_name._box_config["box_namespace"] == ("app_name", "full_name")
+        assert bx.row_list[0]._box_config["box_namespace"] == ("row_list",)
+
     def test_union_frozen_box(self):
         my_box = Box(a=5, frozen_box=True)
 
@@ -1970,6 +2011,17 @@ def test_pop_explicit_default_dotted_list_path(path):
     default = object()
     assert value.pop(path, default) is default
     assert value.to_dict() == {"items": [{}, [{}]]}
+
+
+@pytest.mark.parametrize("value", ["text", b"text", (1, 2), 5, None])
+@pytest.mark.parametrize("path", ["key.missing", "key[0]", "key[0].missing", "rows[0].missing"])
+def test_pop_explicit_default_dotted_path_past_a_plain_value(path, value):
+    data = {"key": value, "rows": [value]}
+    box = Box(data, box_dots=True)
+    default = object()
+    assert box.get(path, default) is default
+    assert box.pop(path, default) is default
+    assert box.to_dict() == data
 
 
 class _InternalBox(Box):
@@ -2408,11 +2460,12 @@ class TestCreateOnSetWithoutCreateOnGet:
         b["a.b.c"] = 1
         b.d.e = 2
         assert b.to_dict() == {"a": {"b": {"c": 1}}, "d": {"e": 2}}
-        # dotted lookups stay ephemeral and never create a literal dotted key
+        # dotted lookups stay ephemeral, writing to one creates the path and never a literal dotted key
         c = b["z.y"]
+        assert b.to_dict() == {"a": {"b": {"c": 1}}, "d": {"e": 2}}
         c.k = 1
         assert "z.y" not in b.keys()
-        assert b.to_dict() == {"a": {"b": {"c": 1}}, "d": {"e": 2}}
+        assert b.to_dict() == {"a": {"b": {"c": 1}}, "d": {"e": 2}, "z": {"y": {"k": 1}}}
 
     def test_conversion_box_alias_registered(self):
         b = _no_create_box()
@@ -2536,3 +2589,18 @@ class TestRuamelScalarConversion:
         monkeypatch.setattr(cv, "ruamel_available", False)
         bx = Box.from_yaml("a: 1.10\nb: true\n")
         assert bx.to_dict() == {"a": 1.1, "b": True}
+
+
+@pytest.mark.parametrize(
+    "value, options",
+    [
+        ([OrderedDict(x=1)], {"frozen_box": True}),
+        ([[OrderedDict(x=1)]], {"frozen_box": True}),
+        ((OrderedDict(x=1),), {"modify_tuples_box": True}),
+    ],
+)
+def test_box_intact_types_inside_recreated_sequences(value, options):
+    item = Box(a=value, box_intact_types=(OrderedDict,), **options).a[0]
+    if isinstance(value[0], list):
+        item = item[0]
+    assert type(item) is OrderedDict

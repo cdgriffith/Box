@@ -15,7 +15,7 @@ from collections.abc import Callable
 from functools import wraps
 from types import FunctionType
 
-__all__ = ["limit_recursion"]
+__all__ = ["limit_recursion", "create"]
 
 
 def limit_recursion(function: Callable) -> Callable:
@@ -40,3 +40,19 @@ def limit_recursion(function: Callable) -> Callable:
         return call_again(args, kwargs)
 
     return counted
+
+
+def create(cls, items, options):
+    """
+    ``cls(items, **options)`` for data nested in a compiled Box or BoxList, so every level counts, as three calls too.
+    Counting ``__init__`` itself would copy the options again for each of them, which takes up to 15% longer.
+    """
+    return _create(cls, items, options)
+
+
+def _create(cls, items, options):
+    return _call(cls, items, options)
+
+
+def _call(cls, items, options):
+    return cls(items, **options)

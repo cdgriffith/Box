@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 __author__ = "Chris Griffith"
-__version__ = "8.3.2"
+__version__ = "9.0.0"
 
 from box.box import Box
 from box.box_list import BoxList
@@ -11,7 +11,7 @@ from box.exceptions import BoxError, BoxKeyError
 from box.from_file import box_from_file, box_from_string
 from box.shorthand_box import SBox, DDBox
 from box.strict_box import StrictBox
-import box.converters
+from box import converters
 
 __all__ = [
     "Box",
@@ -21,6 +21,7 @@ __all__ = [
     "BoxError",
     "BoxKeyError",
     "box_from_file",
+    "box_from_string",
     "SBox",
     "DDBox",
 ]

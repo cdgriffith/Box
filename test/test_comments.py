@@ -5,6 +5,7 @@
 import copy
 import json
 import pickle
+from typing import Any
 
 import pytest
 
@@ -303,10 +304,34 @@ class TestKeepingCommentsInSync:
         assert bx.get_comment("loadBalancer") == {"eol": "lb"}
         assert bx.to_yaml() == "load_balancer: x  # lb\n"
 
-    def test_box_dots_split_keys_lose_comments_safely(self):
-        bx = Box.from_yaml("a.b: 1  # dotted\n", box_dots=True, default_box=True)
-        assert bx.to_dict() == {"a": {"b": 1}}
-        assert bx.to_yaml() == "a:\n  b: 1\n"
+    def test_comments_of_keys_that_box_dots_splits(self):
+        text = (
+            "# start\n\nlog.level: debug  # for now\napp:\n  # above\n  log.level: info  # app\n"
+            "srv[1].port: 80  # port\nsrv[1].tags:  # tags\n  - a  # first\nnull: 1  # none\n"
+        )
+        options: dict[str, Any] = {"box_dots": True, "default_box": True}
+        bx = Box.from_yaml(text, **options)
+        assert bx.to_yaml() == (
+            "# start\n\nlog:\n  level: debug  # for now\napp:\n  log:\n    # above\n    level: info  # app\n"
+            "srv:\n- \n- port: 80  # port\n  tags:  # tags\n  - a  # first\nnull: 1  # none\n"
+        )
+        plain = Box.from_yaml(text)
+        assert Box(plain, **options).to_yaml() == bx.copy().to_yaml() == bx.to_yaml()
+        merged = Box(**options) | plain
+        assert merged.get_comment("app.log.level") == {"before": "above", "eol": "app"}
+        frozen = Box.from_yaml(text, frozen_box=True, **options)
+        assert frozen.get_comment("srv[1].port") == {"eol": "port"}
+
+    def test_comment_of_a_key_that_is_not_stored(self):
+        class Short(Box):
+            def __setitem__(self, key, value):
+                if key != "drop.me":
+                    super().__setitem__(key, value)
+
+        text = "drop.me:  # gone\n  x: 1  # gone too\ndrop.it: 2  # kept\n"
+        options: dict[str, Any] = {"box_dots": True, "default_box": True, "box_class": Box}
+        for bx in (Short.from_yaml(text, **options), Short(Box.from_yaml(text), **options)):
+            assert bx.to_yaml() == "drop:\n  it: 2  # kept\n"
 
 
 class TestOtherBackends:
@@ -490,9 +515,9 @@ def test_inplace_repetition_keeps_comments_on_false_valued_subclass():
     assert values.get_comment(0) == {"eol": "explanation"}
 
 
-@pytest.mark.parametrize("delete", [False, True])
+@pytest.mark.parametrize("operation", ["read", "delete", "assign"])
 @pytest.mark.parametrize("bounds", [(1, 3, None), (3, None, -2), (2, 2, 1)])
-def test_slice_mutation_with_comments_evaluates_bounds_once(delete, bounds):
+def test_slice_with_comments_evaluates_bounds_once(operation, bounds):
     events = []
 
     class Index:
@@ -515,7 +540,10 @@ def test_slice_mutation_with_comments_evaluates_bounds_once(delete, bounds):
     )
     plain_selection = slice(*bounds)
     expected = list(values)
-    if delete:
+    if operation == "read":
+        expected = expected[plain_selection]
+        values = values[selection]
+    elif operation == "delete":
         del expected[plain_selection]
         del values[selection]
     else:
@@ -530,8 +558,8 @@ def test_slice_mutation_with_comments_evaluates_bounds_once(delete, bounds):
         assert values.get_comment(i) == (None if value == "new" else {"eol": value})
 
 
-@pytest.mark.parametrize("delete", [False, True])
-def test_slice_mutation_with_comments_rejects_zero_step_before_bounds(delete):
+@pytest.mark.parametrize("operation", ["read", "delete", "assign"])
+def test_slice_with_comments_rejects_zero_step_before_bounds(operation):
     evaluated = []
 
     class Index:
@@ -546,10 +574,155 @@ def test_slice_mutation_with_comments_rejects_zero_step_before_bounds(delete):
     values.set_comment(0, "keep")
     selection = slice(Index("start", 0), Index("stop", 2), Index("step", 0))
     with pytest.raises(ValueError, match="slice step cannot be zero"):
-        if delete:
+        if operation == "read":
+            _ = values[selection]
+        elif operation == "delete":
             del values[selection]
         else:
             values[selection] = ["x"]
     assert evaluated == ["step"]
     assert values == ["a", "b", "c"]
     assert values.get_comment(0) == {"eol": "keep"}
+
+
+BASE = "host: a  # base\ndb:\n  url: x  # base url\n  name: n\n"
+PROD = "# prod file\nhost: b  # prod\nport: 1  # port\ndb:  # prod db\n  url: u  # prod url\n  name: m  # prod name\n"
+MERGED = "host: b  # base\ndb:  # prod db\n  url: u  # base url\n  name: m  # prod name\nport: 1  # port\n"
+
+
+class TestCommentsOfMergedBoxes:
+    """New keys bring their comments, comments that are already there stay"""
+
+    @pytest.mark.parametrize("frozen", [False, True])
+    @pytest.mark.parametrize("cls", [Box, ConfigBox])
+    def test_merge(self, cls, frozen):
+        base, prod = (cls.from_yaml(text, frozen_box=frozen) for text in (BASE, PROD))
+        assert (base + prod).to_yaml() == MERGED
+        union = (base | prod).to_yaml()
+        assert "host: b  # base\n" in union and "port: 1  # port\n" in union and "db:  # prod db\n" in union
+        assert base == cls.from_yaml(BASE) and base.to_yaml() == cls.from_yaml(BASE).to_yaml()
+        for result in ({} | prod, {} + prod, {"host": 1} | prod):
+            assert result.get_comment("host") == {"eol": "prod"} and result.get_comment() is None
+
+    @pytest.mark.parametrize("cls", [Box, ConfigBox])
+    def test_in_place(self, cls):
+        prod = cls.from_yaml(PROD)
+        boxes = [cls.from_yaml(BASE) for _ in range(4)]
+        boxes[0] += prod
+        boxes[1].merge_update(prod)
+        boxes[2] |= prod
+        boxes[3].update(prod)
+        assert boxes[0].to_yaml() == boxes[1].to_yaml() == MERGED
+        assert boxes[2].to_yaml() == boxes[3].to_yaml() == (cls.from_yaml(BASE) | prod).to_yaml()
+        boxes[0].set_comment("port", "changed")
+        assert prod.get_comment("port") == {"eol": "port"}
+
+    def test_keys_stored_under_another_name(self):
+        prod = Box({"newKey": 1, "a.b": 2, "HOST": 3, "l[0].x": 4, "n": None})
+        for key in prod:
+            prod.set_comment(key, key)
+        camel = Box(camel_killer_box=True) | prod
+        assert camel.get_comment("new_key") == {"eol": "newKey"}
+        for name in ("__or__", "__add__"):
+            dots = getattr(Box({"a": {"c": 1}, "l": [{}]}, box_dots=True), name)(prod)
+            assert dots.a.get_comment("b") == {"eol": "a.b"} and dots.l[0].get_comment("x") == {"eol": "l[0].x"}
+        config = ConfigBox(host=1)
+        config.set_comment("host", "mine")
+        assert (config | prod).get_comment("HOST") == {"eol": "mine"}
+        assert (ConfigBox(Host=1) | prod).get_comment("host") == {"eol": "HOST"}
+
+    def test_a_key_that_is_not_there_afterwards(self):
+        class Skips(Box):
+            def __setitem__(self, key, value):
+                if key != "port":
+                    super().__setitem__(key, value)
+
+        assert (Skips() | Box.from_yaml(PROD)).to_yaml().startswith("host: b  # prod\ndb:  # prod db\n")
+
+    def test_none_that_is_left_out_brings_no_comment(self):
+        other = Box(n={"a": None, "b": 2})
+        other.n.set_comment("a", "none")
+        other.n.set_comment("b", "two")
+        bx = Box({"n": {"a": 1}}, default_box=True)
+        bx.merge_update(other)
+        assert bx == {"n": {"a": 1, "b": 2}}
+        assert bx.n.get_comment("a") is None and bx.n.get_comment("b") == {"eol": "two"}
+        bx.merge_update({"n": {"c": None, "d": 1}})
+        assert bx.n.d == 1 and "c" not in bx.n
+
+    @pytest.mark.parametrize(
+        "mode, expected",
+        [
+            (None, "l:\n- a  # two\n- c  # three\n- x: 2  # in\n"),
+            ("extend", "l:\n- a  # one\n- b\n- x: 1\n- a  # two\n- c  # three\n- x: 2  # in\n"),
+            ("unique", "l:\n- a  # one\n- b\n- x: 1\n- c  # three\n- x: 2  # in\n"),
+            ("merge", "l:\n- a  # one\n- c  # three\n- x: 2  # in\n"),
+        ],
+    )
+    def test_lists(self, mode, expected):
+        bx = Box.from_yaml("l:\n- a  # one\n- b\n- x: 1\n")
+        bx.merge_update(Box.from_yaml("l:\n- a  # two\n- c  # three\n- x: 2  # in\n"), box_merge_lists=mode)
+        assert bx.to_yaml() == expected
+
+    @pytest.mark.parametrize("mode", [None, "extend", "unique", "merge"])
+    def test_lists_without_comments(self, mode):
+        bx = Box.from_yaml("l:\n- a  # one\n")
+        bx.merge_update(Box(l=["a", "b"]), box_merge_lists=mode)
+        bx.merge_update(Box(l=["a", "b"]), box_merge_lists=mode)
+        assert bx.l[-1] == "b" and bx.l.get_comment(0) == ({"eol": "one"} if mode else None)
+
+    def test_merging_a_box_into_itself(self):
+        bx = Box.from_yaml(PROD)
+        text = bx.to_yaml()
+        bx |= bx
+        bx += bx
+        assert bx.to_yaml() == text
+
+
+@pytest.mark.parametrize(
+    "key, expected",
+    [
+        (slice(1, None), {0: "old 0", 1: "a", 3: "c"}),
+        (slice(None), {0: "a", 2: "c"}),
+        (slice(0, 0), {0: "a", 2: "c", 3: "old 0", 4: "old 1", 5: "old 2"}),
+        (slice(2, 1), {0: "old 0", 1: "old 1", 2: "a", 4: "c", 5: "old 2"}),
+        (slice(-1, None, -1), {2: "a", 0: "c"}),
+        (slice(9, None), {0: "old 0", 1: "old 1", 2: "old 2", 3: "a", 5: "c"}),
+    ],
+)
+@pytest.mark.parametrize("frozen", [False, True])
+def test_slice_assignment_keeps_the_comments_of_the_new_list(key, expected, frozen):
+    rows, new = BoxList([0, 1, 2]), BoxList(["a", "b", "c"])
+    for index in range(3):
+        rows.set_comment(index, f"old {index}")
+    new.set_comment(0, "a")
+    new.set_comment(2, "c")
+    new.set_comment(None, "start")
+    assigned = Box(l=list(new), frozen_box=True).l if frozen else new
+    if frozen:
+        new._comment_copy_to(assigned)  # ty: ignore[missing-attribute]
+    plain = list(rows)
+    plain[key] = list(new)
+    rows[key] = assigned
+    assert rows == plain
+    comments = {index: rows.get_comment(index) for index in range(len(rows)) if rows.get_comment(index)}
+    assert comments == {index: {"eol": text} for index, text in expected.items()}
+    assert rows.get_comment(None) is None
+    rows.set_comment(key.indices(3)[0], "changed")
+    assert new.get_comment(0) == {"eol": "a"}
+
+
+def test_slice_assignment_of_the_list_itself_keeps_its_comments():
+    rows = BoxList([1, 2])
+    rows.set_comment(0, "one")
+    rows[1:] = rows
+    assert rows == [1, 1, 2]
+    assert [rows.get_comment(index) for index in range(3)] == [{"eol": "one"}, {"eol": "one"}, None]
+    rows[:] = BoxList([3])
+    assert rows.get_comment(0) is None
+
+
+def test_comments_of_a_tuple_in_a_box_that_is_not_frozen():
+    bx = Box(Box(l=[1], frozen_box=True))
+    with pytest.raises(BoxError, match="comments of a tuple"):
+        bx.l.set_comment(0, "one")

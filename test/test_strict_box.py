@@ -208,16 +208,28 @@ def test_shadowed_dotted_path_does_not_create_nested_field(attribute):
     assert value.to_dict() == {"parent": {}, "parent.child": 1}
 
 
-def test_camel_read_alias_does_not_create_new_write_parent():
+def test_camel_read_alias_changes_the_existing_field():
     value = StrictBox(
-        {"camel_case": {"field": 1}},
+        {"camel_case": {"field": 1, "inner_case": {"x": 1}}, "rows": [{"my_key": 1}]},
         box_dots=True,
         camel_killer_box=True,
         default_box=True,
     )
+    setattr(value, "CamelCase.field", 2)
+    setattr(value, "CamelCase.InnerCase.X", 2)
+    setattr(value, "Rows[0].MyKey", 2)
+    changed = {"camel_case": {"field": 2, "inner_case": {"x": 2}}, "rows": [{"my_key": 2}]}
+    assert value.to_dict() == changed
+    for new in ("CamelCase.other", "CamelCase.InnerCase.y", "OtherCase.field", "Rows[0].other", "Rows[1].MyKey"):
+        with pytest.raises(BoxKeyError):
+            setattr(value, new, 3)
+    assert value.to_dict() == changed
+
+    kept = StrictBox({"CamelCase": {"field": 1}}, box_dots=True, camel_killer_box=True, camel_killer_box_keep_keys=True)
+    setattr(kept, "CamelCase.field", 2)
     with pytest.raises(BoxKeyError):
-        setattr(value, "CamelCase.field", 2)
-    assert value.to_dict() == {"camel_case": {"field": 1}}
+        setattr(kept, "camel_case.field", 3)
+    assert kept == {"CamelCase": {"field": 2}}
 
 
 def test_intact_mapping_missing_hook_is_not_run_by_preflight():
@@ -393,9 +405,10 @@ def test_default_list_path_does_not_replace_an_intact_mapping():
     entry = defaultdict(int, value=1)
     value = StrictBox(entries=[entry], box_dots=True, default_box=True, box_intact_types=(defaultdict,))
     with pytest.raises(BoxKeyError):
-        setattr(value, "entries[0].value", 2)
+        setattr(value, "entries[0].other", 2)
+    setattr(value, "entries[0].value", 2)
     assert value.entries[0] is entry
-    assert entry == {"value": 1}
+    assert entry == {"value": 2}
 
 
 def test_intact_plain_list_is_not_a_dotted_destination():
@@ -487,3 +500,13 @@ def test_case_insensitive_child_uses_its_own_pending_parent_rules():
     setattr(root, "stored.field", 2)
     assert parent.to_dict() == {"missing": {"field": 10}}
     assert child.to_dict() == {"field": 2}
+
+
+def test_strict_box_item_paths_with_default_box():
+    bx = StrictBox(rows=[{1: "a"}, None], box_dots=True, default_box=True)
+    setattr(bx, "rows[0].1", "b")
+    assert bx == {"rows": [{1: "b"}, None]}
+    for path in ("rows[0].2", "rows[1].a", "rows[1][0]", "rows[2].a"):
+        with pytest.raises(BoxKeyError, match="Cannot create field"):
+            setattr(bx, path, "b")
+    assert bx == {"rows": [{1: "b"}, None]}

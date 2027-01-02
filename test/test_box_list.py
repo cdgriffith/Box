@@ -2,12 +2,15 @@
 # -*- coding: utf-8 -*-
 # Test files gathered from json.org and yaml.org
 
+import copy
 import csv
 import json
 import operator
 import os
 import pickle
 import shutil
+import subprocess
+import sys
 from io import StringIO
 from pathlib import Path
 
@@ -458,6 +461,53 @@ class TestBoxList:
         with pytest.raises(BoxError):
             BoxList.from_toml(toml_list, "bad_key")
 
+    def test_box_list_to_toml_without_writer(self, tmp_path):
+        out = tmp_path / "out.toml"
+        script = f"""
+import sys
+sys.modules["tomli_w"] = None
+sys.modules["toml"] = None
+from box import BoxError, BoxList
+
+for call in (
+    lambda: BoxList([1, 2]).to_toml(),
+    lambda: BoxList([1, 2]).to_toml(filename={str(out)!r}),
+):
+    try:
+        call()
+    except BoxError as err:
+        assert "tomli-w" in str(err), str(err)
+    else:
+        raise AssertionError("expected BoxError")
+"""
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
+        assert result.returncode == 0, result.stderr
+        assert not out.exists()
+
+    @pytest.mark.parametrize(
+        ("toml_string", "expected_type"),
+        [
+            ('toml = "hello"', "str"),
+            ("toml = {a = 1}", "dict"),
+            ("toml = 123", "int"),
+            ("toml = true", "bool"),
+        ],
+    )
+    def test_box_list_from_toml_non_list_raises(self, toml_string, expected_type):
+        with pytest.raises(BoxError, match=expected_type):
+            BoxList.from_toml(toml_string=toml_string)
+
+    def test_box_list_from_toml_non_list_custom_key_and_file(self, tmp_path):
+        with pytest.raises(BoxError, match="items"):
+            BoxList.from_toml(toml_string='items = "not a list"', key_name="items")
+
+        path = tmp_path / "non_list.toml"
+        path.write_text("items = {a = 1}\n", encoding="utf-8")
+        with pytest.raises(BoxError, match="dict"):
+            BoxList.from_toml(filename=path, key_name="items")
+
+        assert BoxList.from_toml(toml_string="items = []", key_name="items") == []
+
     def test_intact_types_list(self):
         class MyList(list):
             pass
@@ -480,6 +530,16 @@ class TestBoxList:
         data.to_csv(filename=file)
         assert file.read_text().startswith("Number,Name,Country\n1,Chris,US")
         assert data.to_csv().endswith("2,Sam,US\r\n3,Jess,US\r\n4,Frank,UK\r\n5,Demo,CA\r\n")
+
+    def test_to_csv_writer_kwargs(self):
+        rows = BoxList([{"name": "Ada", "id": 1}, {"name": "Lin", "id": 2}])
+        text = rows.to_csv(delimiter=";")
+        assert text.splitlines() == ["name;id", "Ada;1", "Lin;2"]
+        assert BoxList.from_csv(text, delimiter=";").to_list() == [
+            {"name": "Ada", "id": "1"},
+            {"name": "Lin", "id": "2"},
+        ]
+        assert BoxList([{"a": "x,y"}]).to_csv(quoting=csv.QUOTE_ALL).splitlines() == ['"a"', '"x,y"']
 
     def test_to_csv_uses_first_row_column_order(self):
         rows = BoxList([{"name": "Ada", "id": 1}, {"id": 2, "name": "Lin"}])
@@ -724,11 +784,11 @@ class TestBoxList:
         base3.a.append(Box(default_box=False))
         base3.a.append(BoxList(default_box=False))
 
-        for item in base3.a:
-            if isinstance(item, Box):
-                assert item._box_config["default_box"] is True
-            elif isinstance(item, BoxList):
-                assert item.box_options["default_box"] is True
+        # Intact types are left alone, in a list as well
+        assert base3.a.box_options["default_box"] is True
+        for item in base3.a[:2]:
+            assert item._box_config["default_box"] is False
+        assert base3.a[2].box_options["default_box"] is False
 
     def test_no_recursion_errors(self):
         a = Box({"list_of_dicts": [[{"example1": 1}]]})
@@ -990,3 +1050,28 @@ def test_reinitialize_from_self():
     value.__init__(value)
     assert value.to_list() == [{"a": 1}]
     assert isinstance(value[0], Box)
+
+
+def test_deepcopy_shares_memo_with_the_other_copied_objects():
+    class Thing:
+        pass
+
+    thing = Thing()
+    copied, other = copy.deepcopy((BoxList([thing]), thing))
+    assert copied[0] is not thing
+    assert copied[0] is other
+
+
+def test_to_list_converts_boxes_inside_tuples():
+    data = BoxList([(Box(a=1), BoxList([Box(b=2)]))])
+    out = data.to_list()
+    assert out == [({"a": 1}, [{"b": 2}])]
+    assert type(out[0]) is tuple
+    assert type(out[0][0]) is dict
+    assert type(out[0][1]) is list
+    assert type(out[0][1][0]) is dict
+
+
+def test_to_yaml_with_boxes_inside_tuples():
+    data = BoxList([(Box(a=1),)])
+    assert BoxList.from_yaml(data.to_yaml()) == [[{"a": 1}]]
