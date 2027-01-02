@@ -1,5 +1,11 @@
 Changelog
 
+Version 8.3.2
+-------------
+
+* Changing keys named "__array__", "__array_interface__", "__array_struct__" and "__cuda_array_interface__" to only be found by item access such as box["__array__"], not as attributes, which NumPy reserves for its own use. Updating is recommended if you pass Boxes with data from an untrusted source to NumPy
+* Fixing from_yaml with ruamel_typ="safe", "base" or "unsafe" crashing the Python interpreter (segmentation fault) for data that is nested too deep, if ruamel.yaml.clib is installed, as it is together with ruamel.yaml 0.18 and older. It now raises RecursionError. An anchor name that is used twice now gives a ReusedAnchorWarning there too, as without ruamel.yaml.clib, previously ComposerError
+
 Version 8.3.1
 -------------
 

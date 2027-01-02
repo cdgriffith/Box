@@ -20,6 +20,7 @@ msgpack_available = True
 
 try:
     from ruamel.yaml import YAML, version_info
+    from ruamel.yaml.composer import Composer
 except ImportError:  # pragma: no cover (depends on installed packages)
     ruamel_available = False
 else:
@@ -282,6 +283,27 @@ def _from_yaml_with_comments(*args, **kwargs):
     return _ruamel_to_builtin(raw), extract_comments(raw)
 
 
+def _ruamel_loader(ruamel_typ: str, ruamel_attrs: dict):
+    """A YAML() that raises RecursionError for deep data, also with the C parser of ruamel.yaml.clib"""
+    yaml_loader: Any = YAML(typ=ruamel_typ)
+    for attr, value in ruamel_attrs.items():
+        setattr(yaml_loader, attr, value)
+    get_parser = yaml_loader.get_constructor_parser
+
+    def get_safe_parser(stream):
+        constructor, parser = get_parser(stream)
+        if constructor is parser:  # pragma: no cover (depends on installed packages)
+            # The C parser, for "safe". It ends the process for deep data if it composes the document too
+            composer = Composer()
+            composer.loader = constructor
+            constructor.max_depth = getattr(yaml_loader, "max_depth", 0)  # not in older versions
+            constructor.get_single_node = composer.get_single_node
+        return constructor, parser
+
+    yaml_loader.get_constructor_parser = get_safe_parser
+    return yaml_loader
+
+
 def _load_yaml(
     yaml_string: str | None = None,
     filename: str | PathLike | None = None,
@@ -298,10 +320,7 @@ def _load_yaml(
         _exists(filename)
         with open(filename, "r", encoding=encoding, errors=errors) as f:
             if ruamel_available:
-                yaml_loader = YAML(typ=ruamel_typ)
-                for attr, value in ruamel_attrs.items():
-                    setattr(yaml_loader, attr, value)
-                data = yaml_loader.load(stream=f)
+                data = _ruamel_loader(ruamel_typ, ruamel_attrs).load(stream=f)
             elif pyyaml_available:
                 if "Loader" not in kwargs:
                     kwargs["Loader"] = yaml.SafeLoader
@@ -310,10 +329,7 @@ def _load_yaml(
                 raise BoxError(MISSING_PARSER_ERROR)
     elif yaml_string:
         if ruamel_available:
-            yaml_loader = YAML(typ=ruamel_typ)
-            for attr, value in ruamel_attrs.items():
-                setattr(yaml_loader, attr, value)
-            data = yaml_loader.load(stream=yaml_string)
+            data = _ruamel_loader(ruamel_typ, ruamel_attrs).load(stream=yaml_string)
         elif pyyaml_available:
             if "Loader" not in kwargs:
                 kwargs["Loader"] = yaml.SafeLoader

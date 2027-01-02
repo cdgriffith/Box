@@ -47,6 +47,9 @@ _first_cap_re = re.compile("(.)([A-Z][a-z]+)")
 _all_cap_re = re.compile("([a-z0-9])([A-Z])")
 _list_pos_re = re.compile(r"\[(\d+)\]")
 
+# NumPy and GPU libraries reserve these attributes for their own use, they never come from the data
+_NUMPY_ATTRIBUTES = frozenset(("__array__", "__array_interface__", "__array_struct__", "__cuda_array_interface__"))
+
 # a sentinel object for indicating no default, in order to allow users
 # to pass `None` as a valid default value
 NO_DEFAULT = object()
@@ -923,6 +926,8 @@ class Box(dict):
             raise BoxTypeError(str(err)) from _exception_cause(err)
 
     def __getattr__(self, item):
+        if item in _NUMPY_ATTRIBUTES:
+            raise BoxKeyError(f"{item}: Keys with this name are only found by item access")
         try:
             try:
                 value = self.__getitem__(item, _ignore_default=True)
