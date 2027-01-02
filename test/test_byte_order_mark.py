@@ -38,3 +38,13 @@ def test_errors_say_what_is_wrong(tmp_path):
         box_from_string('{"a": 1,\n "b"}')
     with pytest.raises(BoxError, match="File is not TOML as expected: .*line 1, column"):
         box_from_string("a = 1 b", "toml")
+
+
+def test_strings_with_a_byte_order_mark():
+    # A string read from a BOM file with plain utf-8 keeps the mark; the
+    # string forms should accept it just like the filename forms do.
+    assert Box.from_json("\ufeff{\"a\": 1}") == {"a": 1}
+    assert BoxList.from_json("\ufeff{\"a\": 1}\n{\"a\": 2}\n", multiline=True) == [{"a": 1}, {"a": 2}]
+    assert Box.from_toml("\ufeffname = \"é\"\n") == {"name": "é"}
+    assert BoxList.from_csv("\ufeffid,name\n1,é\n") == [{"id": "1", "name": "é"}]
+    assert box_from_string("\ufeff{\"a\": 1}") == {"a": 1}
