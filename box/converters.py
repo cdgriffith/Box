@@ -363,6 +363,11 @@ def _skip_bom(encoding: str) -> str:
     return "utf-8-sig" if _encoding_name(encoding) == "utf-8" else encoding
 
 
+def _strip_bom(text: str) -> str:
+    """Drop a byte order mark at the start of a string, as reading a file with _skip_bom does"""
+    return text.removeprefix("\ufeff")
+
+
 def _encode_text(text: str, encoding: str, errors: str, newline: str | None = None) -> bytes:
     """The bytes a file opened with these options would hold after writing ``text``"""
     out = BytesIO()
@@ -415,11 +420,11 @@ def _from_json(
         if multiline:
             data = [
                 json.loads(line.strip(), **kwargs)
-                for line in StringIO(json_string, newline=None)
+                for line in StringIO(_strip_bom(json_string), newline=None)
                 if line.strip() and not line.strip().startswith("#")
             ]
         else:
-            data = json.loads(json_string, **kwargs)
+            data = json.loads(_strip_bom(json_string), **kwargs)
     else:
         raise BoxError("from_json requires a string or filename")
     return data
@@ -921,7 +926,7 @@ def _from_toml(
         with open(filename, "r", encoding=_skip_bom(encoding), errors=errors, newline="") as f:
             data = toml_read_library.loads(f.read(), **kwargs)
     elif toml_string is not None:
-        data = toml_read_library.loads(toml_string, **kwargs)
+        data = toml_read_library.loads(_strip_bom(toml_string), **kwargs)
     else:
         raise BoxError("from_toml requires a string or filename")
     return data
@@ -1028,7 +1033,7 @@ def _from_csv(
     **kwargs,
 ):
     if csv_string:
-        with StringIO(csv_string, newline="") as cs:
+        with StringIO(_strip_bom(csv_string), newline="") as cs:
             reader = csv.DictReader(cs, **kwargs)
             return [row for row in reader]
     if not filename:
