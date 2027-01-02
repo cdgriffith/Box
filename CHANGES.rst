@@ -3,6 +3,7 @@ Changelog
 Version 8.4.0
 -------------
 
+* Speeding up deletion by the original spelling of a camel_killer_box key by looking up the converted key directly
 * Fixing keys(dotted=True) listing unreachable paths and items(dotted=True) raising an error when an integer key and its string equivalent have different children (thanks to laoyuansu)
 * Adding csv writer options such as delimiter and quoting to BoxList.to_csv(), matching the reader options of BoxList.from_csv() (thanks to joy670)
 * Changing attribute conversion of keys such as "remote-id", "class" and 42 to no longer copy the Box configuration, which makes building a Box from such keys faster (thanks to lkjsxc)
